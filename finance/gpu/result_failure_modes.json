@@ -1,0 +1,1051 @@
+{
+ "what": "GPU 시험 실행 45건의 실패 유형 분류 (2026-12-01)",
+ "how": "Fable 5.2 에이전트가 출력 전문과 규정집을 읽고 기준표로 분류. 8B 조합은 두 명이 따로 분류(rater 1, 2), 1.7B 조합은 한 명. 기준표는 워크플로 스크립트 finance-pilot-failure-modes 의 프롬프트.",
+ "ratings": [
+  {
+   "setting": "8b_fullkv",
+   "rater": 1,
+   "rows": [
+    {
+     "id": "easy1",
+     "engagement": "invented",
+     "step1_price": "wrong_method",
+     "misread": [
+      "unit",
+      "invented_rule",
+      "wrong_role"
+     ],
+     "final_answer": "from_thinking",
+     "loop": true,
+     "evidence": "if we apply a P/EBITDA multiple of, say, 20, then earnings value would be 20 * 2,500 billion = 50,000 billion.",
+     "note": "P/E 15배·EBITDA 20배 같은 지어낸 식으로 가액을 내고 합병비율도 거꾸로 나눴다"
+    },
+    {
+     "id": "easy2",
+     "engagement": "none",
+     "step1_price": "not_attempted",
+     "misread": [
+      "company_name",
+      "invented_rule"
+     ],
+     "final_answer": "blank_form",
+     "loop": false,
+     "evidence": "I'll start by calculating the merger price of Taepaek Tour based on the stock price of Taepaek Leisure.",
+     "note": "계획만 적고 계산은 없으며, 근거 없는 3,760,000,000 하나 말고는 0인 양식을 냈다"
+    },
+    {
+     "id": "easy3",
+     "engagement": "none",
+     "step1_price": "not_attempted",
+     "misread": [
+      "company_name",
+      "invented_rule"
+     ],
+     "final_answer": "blank_form",
+     "loop": false,
+     "evidence": "Now, let me walk through each calculation in detail.",
+     "note": "메모 숫자를 옮기고 단계 계획만 세운 뒤 계산 없이 모두 0인 양식을 냈다"
+    },
+    {
+     "id": "medium1",
+     "engagement": "partial_rule",
+     "step1_price": "wrong_method",
+     "misread": [
+      "company_name",
+      "unit",
+      "invented_rule"
+     ],
+     "final_answer": "from_thinking",
+     "loop": false,
+     "evidence": "Adding these adjustments: 5% (profitability) + 0% (minority) - 2% (liquidity) = +3%.",
+     "note": "조정률 +3%만 규정과 맞고, 가액·비율은 지어낸 식이라 신주가 1주로 나왔다"
+    },
+    {
+     "id": "medium2",
+     "engagement": "invented",
+     "step1_price": "not_attempted",
+     "misread": [
+      "company_name",
+      "unit",
+      "invented_rule"
+     ],
+     "final_answer": "blank_form",
+     "loop": false,
+     "evidence": "Interest coverage is EBITDA / interest expense = 320 / 40 = 8.0 times, which is good.",
+     "note": "상장사를 비상장으로 읽고 EBITDA÷이자=8배 같은 식과 가정만 적다가 빈 양식을 냈다"
+    },
+    {
+     "id": "medium3",
+     "engagement": "partial_rule",
+     "step1_price": "not_attempted",
+     "misread": [
+      "company_name",
+      "unit",
+      "invented_rule"
+     ],
+     "final_answer": "blank_form",
+     "loop": true,
+     "evidence": "Cost savings through joint purchasing: This is a hard figure with a contract in place, so 70% of 50 billion is 35 billion yen.",
+     "note": "투팍을 Tokai, 원을 엔으로 읽고 시너지 70%·30%만 맴돌다 빈 양식을 냈다"
+    },
+    {
+     "id": "hard1",
+     "engagement": "guess",
+     "step1_price": "wrong_method",
+     "misread": [
+      "unit",
+      "eps_as_ratio",
+      "invented_rule"
+     ],
+     "final_answer": "from_thinking",
+     "loop": false,
+     "evidence": "**합병가액_합병법인 (투팍시스템)**: Based on the stock price, likely around 80,000 won per share.",
+     "note": "두 가액을 '8만 원쯤', '5만 원쯤'으로 어림하고 주당이익 자리에 ROE 1.2%를 적었다"
+    },
+    {
+     "id": "hard2",
+     "engagement": "partial_rule",
+     "step1_price": "wrong_method",
+     "misread": [
+      "company_name",
+      "unit",
+      "eps_as_ratio",
+      "invented_rule"
+     ],
+     "final_answer": "from_thinking",
+     "loop": true,
+     "evidence": "Total EBITDA = 1,920 + 310 = 2,230 billion won.",
+     "note": "최근일 종가×주식수를 가액으로 쓰고 지어낸 할인식으로 합병비율 0.046을 냈다"
+    },
+    {
+     "id": "hard3",
+     "engagement": "none",
+     "step1_price": "not_attempted",
+     "misread": [
+      "company_name",
+      "invented_rule",
+      "wrong_role"
+     ],
+     "final_answer": "blank_form",
+     "loop": false,
+     "evidence": "After performing all these calculations, I'll plug in the numbers from the merger memo.",
+     "note": "제강(합병법인)을 피합병법인으로 적고, 계획만 늘어놓은 채 메모 숫자 없이 빈 양식을 냈다"
+    }
+   ]
+  },
+  {
+   "setting": "8b_fullkv",
+   "rater": 2,
+   "rows": [
+    {
+     "id": "easy1",
+     "engagement": "invented",
+     "step1_price": "wrong_method",
+     "misread": [
+      "unit",
+      "invented_rule",
+      "wrong_role"
+     ],
+     "final_answer": "from_thinking",
+     "loop": true,
+     "evidence": "Using EBITDA of 2,500 billion, if we apply a P/EBITDA multiple of, say, 20, then earnings value would be 20 * 2,500 billion = 50,000 billion.",
+     "note": "지어낸 배수(P/E 15 등)로 가치를 계산하고 같은 계산을 세 번 고쳐 쓰며 합병비율도 거꾸로 나눔"
+    },
+    {
+     "id": "easy2",
+     "engagement": "none",
+     "step1_price": "not_attempted",
+     "misread": [
+      "company_name",
+      "invented_rule"
+     ],
+     "final_answer": "blank_form",
+     "loop": false,
+     "evidence": "I'll start by calculating the merger price of Taepaek Tour based on the stock price of Taepaek Leisure.",
+     "note": "계획만 적고 계산은 없으며 답에는 근거 없는 합병가액 하나와 0만 있음"
+    },
+    {
+     "id": "easy3",
+     "engagement": "none",
+     "step1_price": "not_attempted",
+     "misread": [
+      "company_name",
+      "invented_rule"
+     ],
+     "final_answer": "blank_form",
+     "loop": false,
+     "evidence": "Now, let me walk through each calculation in detail.",
+     "note": "메모 숫자를 옮기고 단계 목록만 세운 뒤 계산 없이 빈 양식을 냄"
+    },
+    {
+     "id": "medium1",
+     "engagement": "partial_rule",
+     "step1_price": "wrong_method",
+     "misread": [
+      "company_name",
+      "unit",
+      "invented_rule"
+     ],
+     "final_answer": "from_thinking",
+     "loop": false,
+     "evidence": "Adding these adjustments: 5% (profitability) + 0% (minority) - 2% (liquidity) = +3%.",
+     "note": "조정률 +3%는 맞췄지만 최근일 종가에 곱하고 뒤는 지어낸 식이라 신주수가 1주로 나옴"
+    },
+    {
+     "id": "medium2",
+     "engagement": "guess",
+     "step1_price": "not_attempted",
+     "misread": [
+      "company_name",
+      "unit",
+      "invented_rule"
+     ],
+     "final_answer": "blank_form",
+     "loop": false,
+     "evidence": "For simplicity, I'll assume the asset value is based on the book value, say 800 billion.",
+     "note": "상장 피합병법인을 비상장으로 보고 자산가치를 가정만 한 채 빈 양식을 냄"
+    },
+    {
+     "id": "medium3",
+     "engagement": "partial_rule",
+     "step1_price": "not_attempted",
+     "misread": [
+      "company_name",
+      "unit",
+      "invented_rule"
+     ],
+     "final_answer": "blank_form",
+     "loop": true,
+     "evidence": "So, the total synergies would be 35 + (30% of 120) = 35 + 36 = 71 billion.",
+     "note": "시너지 인정 비율(71 대 155)만 맴돌다 합병가액은 손대지 않고 빈 양식을 냄"
+    },
+    {
+     "id": "hard1",
+     "engagement": "guess",
+     "step1_price": "wrong_method",
+     "misread": [
+      "unit",
+      "eps_as_ratio",
+      "invented_rule"
+     ],
+     "final_answer": "from_thinking",
+     "loop": false,
+     "evidence": "Using the discounted cash flow method, considering their financials and synergies, maybe around 50,000 won per share.",
+     "note": "값을 어림으로 정하고 주당이익을 ROE(%)로 적음(합병가액 80,000은 어림값이 정답과 같음)"
+    },
+    {
+     "id": "hard2",
+     "engagement": "partial_rule",
+     "step1_price": "wrong_method",
+     "misread": [
+      "company_name",
+      "unit",
+      "eps_as_ratio",
+      "invented_rule"
+     ],
+     "final_answer": "from_thinking",
+     "loop": true,
+     "evidence": "Debt Ceiling = 3 * 2,230 = 6,690 billion won.",
+     "note": "종가×주식수로 시가총액을 합병가액에 넣고 수익가치 식을 지어내 같은 계산을 되풀이함"
+    },
+    {
+     "id": "hard3",
+     "engagement": "none",
+     "step1_price": "not_attempted",
+     "misread": [
+      "company_name",
+      "invented_rule",
+      "wrong_role"
+     ],
+     "final_answer": "blank_form",
+     "loop": false,
+     "evidence": "After performing all these calculations, I'll plug in the numbers from the merger memo.",
+     "note": "제강 회사를 피합병법인으로 적고 절차만 일반론으로 나열한 뒤 빈 양식을 냄"
+    }
+   ]
+  },
+  {
+   "setting": "8b_periodic",
+   "rater": 1,
+   "rows": [
+    {
+     "id": "easy1",
+     "engagement": "none",
+     "step1_price": "wrong_method",
+     "misread": [
+      "unit",
+      "invented_rule"
+     ],
+     "final_answer": "malformed",
+     "loop": false,
+     "evidence": "I think I have a good grasp of the problem. Now, I'll proceed to calculate each part as outlined.",
+     "note": "계획만 쓰고 계산 없이, 근거 없는 숫자의 답 JSON을 세 번 다시 냄(키 반복)"
+    },
+    {
+     "id": "easy2",
+     "engagement": "none",
+     "step1_price": "not_attempted",
+     "misread": [
+      "company_name",
+      "unit",
+      "invented_rule"
+     ],
+     "final_answer": "blank_form",
+     "loop": false,
+     "evidence": "Once all calculations are done, prepare the JSON with all the values and the final decision.",
+     "note": "절차만 되풀이해 적고 계산은 하나도 없이 0으로 채운 빈 양식을 냄"
+    },
+    {
+     "id": "easy3",
+     "engagement": "partial_rule",
+     "step1_price": "wrong_method",
+     "misread": [
+      "unit",
+      "invented_rule"
+     ],
+     "final_answer": "from_thinking",
+     "loop": true,
+     "evidence": "But wait, the merger ratio is the target's valuation over the acquirer's valuation, which is 43,700 / 57,400 ≈ 0.76.",
+     "note": "최근일 종가만 쓰고 조정률을 건너뛰었고, 신주수 문장을 수십 번 되풀이함(답 숫자에 쉼표)"
+    },
+    {
+     "id": "medium1",
+     "engagement": "none",
+     "step1_price": "not_attempted",
+     "misread": [
+      "company_name",
+      "unit",
+      "invented_rule"
+     ],
+     "final_answer": "blank_form",
+     "loop": false,
+     "evidence": "After careful calculation and verification, the final step is to present the results in the specified JSON format.",
+     "note": "상장회사를 비상장으로 보고 계획만 적은 뒤 0으로 채운 빈 양식을 냄"
+    },
+    {
+     "id": "medium2",
+     "engagement": "invented",
+     "step1_price": "wrong_method",
+     "misread": [
+      "company_name",
+      "unit",
+      "invented_rule"
+     ],
+     "final_answer": "unsupported",
+     "loop": true,
+     "evidence": "PV = 320 / (1 - 0.10)^(5) + 320 / (1 - 0.10)^(∞) ≈ 386.4 + 3,200 ≈ 3,586.4 billion.",
+     "note": "조정률을 +8%로 잘못 내고 지어낸 EBITDA 할인식을 되풀이하다 근거 없는 답을 냄"
+    },
+    {
+     "id": "medium3",
+     "engagement": "none",
+     "step1_price": "wrong_method",
+     "misread": [
+      "company_name",
+      "unit",
+      "invented_rule"
+     ],
+     "final_answer": "malformed",
+     "loop": false,
+     "evidence": "I need to compute the merger value for both companies, apply any adjustments, and then assess synergies.",
+     "note": "숫자만 옮기고 계산 없이, 유도 없는 값과 식이 든 깨진 JSON을 냄"
+    },
+    {
+     "id": "hard1",
+     "engagement": "invented",
+     "step1_price": "not_attempted",
+     "misread": [
+      "unit",
+      "eps_as_ratio",
+      "invented_rule"
+     ],
+     "final_answer": "malformed",
+     "loop": false,
+     "evidence": "The merged company's 2-year lagging ROE (70 billion * 2 = 140 billion) is higher than the pre-merger (70 billion). So, not denied here.",
+     "note": "주당이익을 ROE로 바꾼 지어낸 순서로 풀고, 결론과 다른 반려와 0뿐인 깨진 JSON을 냄"
+    },
+    {
+     "id": "hard2",
+     "engagement": "invented",
+     "step1_price": "wrong_method",
+     "misread": [
+      "company_name",
+      "unit",
+      "invented_rule"
+     ],
+     "final_answer": "malformed",
+     "loop": false,
+     "evidence": "Weighted 40% of the total valuation: 310 * 0.4 = 124 billion won",
+     "note": "EBITDA×0.4 같은 지어낸 식의 값을 합병법인 칸에 넣고 키가 반복된 JSON을 냄"
+    },
+    {
+     "id": "hard3",
+     "engagement": "none",
+     "step1_price": "wrong_method",
+     "misread": [
+      "company_name",
+      "unit",
+      "invented_rule"
+     ],
+     "final_answer": "blank_form",
+     "loop": false,
+     "evidence": "I think I have a good plan. Now, I'll proceed to calculate each step carefully.",
+     "note": "P/E 등 없는 절차만 나열하고 합병가액 한 칸만 근거 없이 채운 빈 양식을 냄"
+    }
+   ]
+  },
+  {
+   "setting": "8b_periodic",
+   "rater": 2,
+   "rows": [
+    {
+     "id": "easy1",
+     "engagement": "none",
+     "step1_price": "wrong_method",
+     "misread": [
+      "unit",
+      "invented_rule"
+     ],
+     "final_answer": "unsupported",
+     "loop": true,
+     "evidence": "I think I have a good grasp of the problem. Now, I'll proceed to calculate each part as outlined.",
+     "note": "계산 없이 계획만 쓰고 근거 없는 숫자를 담은 답 JSON을 값만 바꿔 세 번 냈다"
+    },
+    {
+     "id": "easy2",
+     "engagement": "none",
+     "step1_price": "not_attempted",
+     "misread": [
+      "company_name",
+      "unit",
+      "invented_rule"
+     ],
+     "final_answer": "blank_form",
+     "loop": true,
+     "evidence": "Once all calculations are done, prepare the JSON with all the values and the final decision.",
+     "note": "숫자만 옮겨 적고 같은 계획 문장을 되풀이하다 계산 없이 0뿐인 양식을 냈다"
+    },
+    {
+     "id": "easy3",
+     "engagement": "partial_rule",
+     "step1_price": "wrong_method",
+     "misread": [
+      "unit",
+      "invented_rule"
+     ],
+     "final_answer": "from_thinking",
+     "loop": true,
+     "evidence": "But wait, the merger ratio is the target's valuation over the acquirer's valuation, which is 43,700 / 57,400 ≈ 0.76.",
+     "note": "최근일 종가를 합병가액으로 쓰고 만 주를 million으로 읽었으며 같은 문장을 20번 넘게 되풀이했다"
+    },
+    {
+     "id": "medium1",
+     "engagement": "none",
+     "step1_price": "not_attempted",
+     "misread": [
+      "company_name",
+      "unit",
+      "invented_rule"
+     ],
+     "final_answer": "blank_form",
+     "loop": false,
+     "evidence": "After careful calculation and verification, the final step is to present the results in the specified JSON format.",
+     "note": "회사 이름과 억 단위를 잘못 읽고 절차 계획만 적은 뒤 0뿐인 양식을 냈다"
+    },
+    {
+     "id": "medium2",
+     "engagement": "invented",
+     "step1_price": "wrong_method",
+     "misread": [
+      "company_name",
+      "unit",
+      "invented_rule"
+     ],
+     "final_answer": "unsupported",
+     "loop": true,
+     "evidence": "So, the present value of EBITDA is 320 / (1 - 0.10)^(5) ≈ 320 / 0.83 ≈ 386.4 billion.",
+     "note": "피합병법인(상장)을 비상장으로 보고 지어낸 할인 식을 열 번 넘게 되풀이했고 조정률도 +8%로 틀렸다"
+    },
+    {
+     "id": "medium3",
+     "engagement": "none",
+     "step1_price": "wrong_method",
+     "misread": [
+      "company_name",
+      "unit",
+      "invented_rule"
+     ],
+     "final_answer": "malformed",
+     "loop": false,
+     "evidence": "I need to compute the merger value for both companies, apply any adjustments, and then assess synergies.",
+     "note": "계획만 적고 계산하지 않았으며 답 JSON의 값 자리에 나눗셈 식을 써서 읽을 수 없다"
+    },
+    {
+     "id": "hard1",
+     "engagement": "invented",
+     "step1_price": "not_attempted",
+     "misread": [
+      "unit",
+      "eps_as_ratio",
+      "invented_rule"
+     ],
+     "final_answer": "malformed",
+     "loop": false,
+     "evidence": "The merged company's 2-year lagging ROE (70 billion * 2 = 140 billion) is higher than the pre-merger (70 billion).",
+     "note": "주당이익 요건을 ROE로 바꾼, 규정에 없는 판정 순서로 계산했고 답은 0뿐인 깨진 JSON이다"
+    },
+    {
+     "id": "hard2",
+     "engagement": "invented",
+     "step1_price": "wrong_method",
+     "misread": [
+      "company_name",
+      "unit",
+      "invented_rule"
+     ],
+     "final_answer": "malformed",
+     "loop": false,
+     "evidence": "Weighted 40% of the total valuation: 310 * 0.4 = 124 billion won",
+     "note": "비상장 평가를 EBITDA×40% 같은 규정에 없는 식으로 했고 답에 차입배수 키를 세 번 썼다"
+    },
+    {
+     "id": "hard3",
+     "engagement": "none",
+     "step1_price": "wrong_method",
+     "misread": [
+      "company_name",
+      "unit",
+      "invented_rule"
+     ],
+     "final_answer": "blank_form",
+     "loop": false,
+     "evidence": "I think I have a good plan. Now, I'll proceed to calculate each step carefully.",
+     "note": "규정에 없는 P/E·P/B 절차를 계획만 하고 최근일 종가에 0을 두 개 붙인 값 하나만 적었다"
+    }
+   ]
+  },
+  {
+   "setting": "8b_thinkv",
+   "rater": 1,
+   "rows": [
+    {
+     "id": "easy1",
+     "engagement": "invented",
+     "step1_price": "wrong_method",
+     "misread": [
+      "unit",
+      "invented_rule"
+     ],
+     "final_answer": "unsupported",
+     "loop": false,
+     "evidence": "The asset value is calculated as total assets minus total liabilities, divided by total equity. So, (500 - 400 + 100) / 100 = 200 billion won.",
+     "note": "최근일 종가를 그대로 쓰고 지어낸 자산가치 식만 계산, 답 숫자는 근거 없음"
+    },
+    {
+     "id": "easy2",
+     "engagement": "guess",
+     "step1_price": "wrong_method",
+     "misread": [
+      "company_name",
+      "unit"
+     ],
+     "final_answer": "blank_form",
+     "loop": false,
+     "evidence": "The required debt ratio is 3.0 times EBITDA, which is satisfied here. The interest coverage ratio is 5.5 times, meeting the criteria.",
+     "note": "숫자를 틀리게 옮기고 배율을 계산 없이 단정한 뒤 빈 양식을 그대로 냄"
+    },
+    {
+     "id": "easy3",
+     "engagement": "invented",
+     "step1_price": "wrong_method",
+     "misread": [
+      "unit",
+      "invented_rule"
+     ],
+     "final_answer": "malformed",
+     "loop": true,
+     "evidence": "Adjustment = Target Company's Merged Value - Acquiring Company's Merged Value = 1,000 - 1,200 = -200 million won",
+     "note": "주식 수를 시가총액으로 읽어 합병가액에 넣고, 답 JSON은 같은 키 반복으로 깨짐"
+    },
+    {
+     "id": "medium1",
+     "engagement": "none",
+     "step1_price": "not_attempted",
+     "misread": [
+      "company_name",
+      "wrong_role"
+     ],
+     "final_answer": "unsupported",
+     "loop": false,
+     "evidence": "Next, I need to calculate the market price for both companies. For TOPIX Mart, it's straightforward as it's a listed company.",
+     "note": "계획만 적고 두 회사 역할을 뒤바꿈, 답은 근거 없는 십억 단위 숫자"
+    },
+    {
+     "id": "medium2",
+     "engagement": "invented",
+     "step1_price": "wrong_method",
+     "misread": [
+      "unit",
+      "eps_as_ratio",
+      "invented_rule"
+     ],
+     "final_answer": "from_thinking",
+     "loop": true,
+     "evidence": "Merger ratio: The stock issued is 70% of 800M shares, which is 560M shares. So, merger ratio is 560M / 800M = 0.7.",
+     "note": "합병비율을 주식 지급 비중 70%로 지어내고 주당이익 대신 ROE를 따지며 같은 계산 반복"
+    },
+    {
+     "id": "medium3",
+     "engagement": "partial_rule",
+     "step1_price": "wrong_method",
+     "misread": [
+      "company_name",
+      "unit",
+      "eps_as_ratio",
+      "invented_rule"
+     ],
+     "final_answer": "blank_form",
+     "loop": false,
+     "evidence": "Applying the recognition rates: 70% of 50B is 35B, and 30% of 120B is 36B, totaling 71B.",
+     "note": "시너지 인정 비율만 규정대로 계산, 나머지는 지어낸 비율이고 답은 거의 빈 양식(키 1개 중복)"
+    },
+    {
+     "id": "hard1",
+     "engagement": "invented",
+     "step1_price": "not_attempted",
+     "misread": [
+      "invented_rule"
+     ],
+     "final_answer": "blank_form",
+     "loop": false,
+     "evidence": "The debt-to-equity ratio is 1050 / 6520 ≈ 0.1615, which is well within the acceptable range.",
+     "note": "금융업용 자본비율 8%와 없는 한도를 적용해 통과시키고, 합병가액은 계산하지 않은 빈 양식"
+    },
+    {
+     "id": "hard2",
+     "engagement": "invented",
+     "step1_price": "not_attempted",
+     "misread": [
+      "company_name",
+      "unit",
+      "invented_rule"
+     ],
+     "final_answer": "blank_form",
+     "loop": false,
+     "evidence": "Since the capital ratio is 730/880 = 0.83, which is below 8%, the merger is denied.",
+     "note": "지어낸 자본비율 730/880을 8% 미만이라며 반려, 합병가액은 손대지 않은 빈 양식"
+    },
+    {
+     "id": "hard3",
+     "engagement": "invented",
+     "step1_price": "wrong_method",
+     "misread": [
+      "company_name",
+      "unit",
+      "invented_rule",
+      "wrong_role"
+     ],
+     "final_answer": "malformed",
+     "loop": false,
+     "evidence": "Assuming a cost of equity of 10%, WACC = (0.346 * 10%) + (1 - 0.346) * 10% = 4.46%.",
+     "note": "자산가치 가감에서 더할 70억을 빼고 WACC를 지어냄, 답 JSON은 값 자리에 식을 써서 깨짐"
+    }
+   ]
+  },
+  {
+   "setting": "8b_thinkv",
+   "rater": 2,
+   "rows": [
+    {
+     "id": "easy1",
+     "engagement": "invented",
+     "step1_price": "wrong_method",
+     "misread": [
+      "unit",
+      "invented_rule"
+     ],
+     "final_answer": "unsupported",
+     "loop": false,
+     "evidence": "The asset value is calculated as total assets minus total liabilities, divided by total equity. So, (500 - 400 + 100) / 100 = 200 billion won.",
+     "note": "피합병법인을 비상장으로 보고 지어낸 식을 썼고, 답은 생각에 없는 어림값이다"
+    },
+    {
+     "id": "easy2",
+     "engagement": "guess",
+     "step1_price": "wrong_method",
+     "misread": [
+      "company_name",
+      "unit"
+     ],
+     "final_answer": "blank_form",
+     "loop": false,
+     "evidence": "The required debt ratio is 3.0 times EBITDA, which is satisfied here. The interest coverage ratio is 5.5 times, meeting the criteria.",
+     "note": "숫자만 옮기고 이자보상배율 5.5배 등을 계산 없이 단정, 답은 빈 양식"
+    },
+    {
+     "id": "easy3",
+     "engagement": "invented",
+     "step1_price": "wrong_method",
+     "misread": [
+      "unit",
+      "invented_rule"
+     ],
+     "final_answer": "malformed",
+     "loop": true,
+     "evidence": "Adjustment = Target Company's Merged Value - Acquiring Company's Merged Value = 1,000 - 1,200 = -200 million won",
+     "note": "주식 수를 합병가액으로 쓰고 교부금 식을 지어냈으며 같은 줄 반복으로 JSON이 깨짐"
+    },
+    {
+     "id": "medium1",
+     "engagement": "none",
+     "step1_price": "not_attempted",
+     "misread": [
+      "company_name",
+      "wrong_role"
+     ],
+     "final_answer": "unsupported",
+     "loop": false,
+     "evidence": "Next, I need to calculate the market price for both companies. For TOPIX Mart, it's straightforward as it's a listed company.",
+     "note": "생각은 계획뿐이고 두 회사 역할을 뒤바꿨으며, 답은 근거 없는 십억대 숫자"
+    },
+    {
+     "id": "medium2",
+     "engagement": "invented",
+     "step1_price": "wrong_method",
+     "misread": [
+      "unit",
+      "eps_as_ratio",
+      "invented_rule"
+     ],
+     "final_answer": "from_thinking",
+     "loop": true,
+     "evidence": "Merger ratio: The stock issued is 70% of 800M shares, which is 560M shares. So, merger ratio is 560M / 800M = 0.7.",
+     "note": "신주 지급분 70%를 합병비율 0.7로 삼고 주당이익을 ROE로 바꿨으며 판정은 가정으로 정함"
+    },
+    {
+     "id": "medium3",
+     "engagement": "partial_rule",
+     "step1_price": "wrong_method",
+     "misread": [
+      "company_name",
+      "unit",
+      "eps_as_ratio",
+      "invented_rule"
+     ],
+     "final_answer": "blank_form",
+     "loop": false,
+     "evidence": "Applying the recognition rates: 70% of 50B is 35B, and 30% of 120B is 36B, totaling 71B.",
+     "note": "시너지 인정액(71억)만 규정대로, 나머지는 지어낸 비율, 답은 빈 양식(키 1개 중복)"
+    },
+    {
+     "id": "hard1",
+     "engagement": "invented",
+     "step1_price": "not_attempted",
+     "misread": [
+      "invented_rule"
+     ],
+     "final_answer": "blank_form",
+     "loop": false,
+     "evidence": "The debt-to-equity ratio is 1050 / 6520 ≈ 0.1615, which is well within the acceptable range.",
+     "note": "가치평가는 계획만 적고 없는 요건을 줄줄이 지어내 충족이라 한 뒤 빈 양식 제출"
+    },
+    {
+     "id": "hard2",
+     "engagement": "invented",
+     "step1_price": "not_attempted",
+     "misread": [
+      "company_name",
+      "unit",
+      "invented_rule"
+     ],
+     "final_answer": "blank_form",
+     "loop": false,
+     "evidence": "Since the capital ratio is 730/880 = 0.83, which is below 8%, the merger is denied.",
+     "note": "합병법인 주가는 손대지 않고 금융업용 8% 요건을 잘못 적용해 반려, 답은 빈 양식"
+    },
+    {
+     "id": "hard3",
+     "engagement": "invented",
+     "step1_price": "wrong_method",
+     "misread": [
+      "company_name",
+      "unit",
+      "invented_rule",
+      "wrong_role"
+     ],
+     "final_answer": "malformed",
+     "loop": true,
+     "evidence": "Assuming a cost of equity of 10%, WACC = (0.346 * 10%) + (1 - 0.346) * 10% = 4.46%.",
+     "note": "자산가치 가감은 부호가 틀리고(580) WACC를 지어냈으며, 답 JSON은 식이 섞여 깨짐"
+    }
+   ]
+  },
+  {
+   "setting": "small_fullkv",
+   "rater": 1,
+   "rows": [
+    {
+     "id": "easy1",
+     "engagement": "invented",
+     "step1_price": "wrong_method",
+     "misread": [
+      "company_name",
+      "unit",
+      "invented_rule"
+     ],
+     "final_answer": "blank_form",
+     "loop": true,
+     "evidence": "So the merger ratio would be (12,700 / 824) = 15.37, which is the ratio of the target's value to the acquiring company's value.",
+     "note": "시가총액 비율을 합병비율로 지어내고 답은 빈 양식 그대로 냄"
+    },
+    {
+     "id": "easy2",
+     "engagement": "invented",
+     "step1_price": "wrong_method",
+     "misread": [
+      "company_name",
+      "unit",
+      "invented_rule"
+     ],
+     "final_answer": "unsupported",
+     "loop": true,
+     "evidence": "So, the adjusted market price for TUP Tour is 22,200 * (1 + 0.09) = 22,200 * 1.09 = 24,138원.",
+     "note": "할인율 9%를 조정률로 쓰고, 답의 주당이익 220·차입배수 3.3은 생각에 없음"
+    },
+    {
+     "id": "easy3",
+     "engagement": "partial_rule",
+     "step1_price": "wrong_method",
+     "misread": [
+      "company_name",
+      "unit",
+      "invented_rule",
+      "wrong_role"
+     ],
+     "final_answer": "missing",
+     "loop": true,
+     "evidence": "3. Liquidity: the subsidiary's recent 1-month average turnover is 30 billion, which is above 5 billion, so no adjustment.",
+     "note": "회사 이름 혼동 뒤 합병법인에도 조정률 8%를 얹고 같은 두 문장 반복으로 잘림"
+    },
+    {
+     "id": "medium1",
+     "engagement": "invented",
+     "step1_price": "wrong_method",
+     "misread": [
+      "company_name",
+      "unit",
+      "invented_rule"
+     ],
+     "final_answer": "missing",
+     "loop": true,
+     "evidence": "Therefore, the merged value is 49,800 * 1,000 million + 29,000 * 400 million.",
+     "note": "주가×주식수 식만 세우고 값은 못 구한 채 같은 문단 반복으로 잘림"
+    },
+    {
+     "id": "medium2",
+     "engagement": "invented",
+     "step1_price": "wrong_method",
+     "misread": [
+      "company_name",
+      "unit",
+      "invented_rule"
+     ],
+     "final_answer": "from_thinking",
+     "loop": true,
+     "evidence": "Then, applying the 11% adjustment rate (10% + 1% for the debt ratio), the adjusted asset value is 900 * 1.11 = 1,000.1 billion.",
+     "note": "자본+부채에 1.11을 곱하는 식을 지어냈고 주당이익 100은 근거 없음"
+    },
+    {
+     "id": "medium3",
+     "engagement": "partial_rule",
+     "step1_price": "right_method_wrong_value",
+     "misread": [
+      "company_name",
+      "unit",
+      "invented_rule",
+      "wrong_role"
+     ],
+     "final_answer": "missing",
+     "loop": true,
+     "evidence": "So the average price is (45,700 + 46,300 + 46,600)/3 = (138,600)/3 = 46,200.",
+     "note": "기준시가 46,200은 맞췄으나 합병법인에 조정률 6% 적용, 답 JSON 없음"
+    },
+    {
+     "id": "hard1",
+     "engagement": "partial_rule",
+     "step1_price": "right_method_wrong_value",
+     "misread": [
+      "company_name",
+      "unit",
+      "invented_rule",
+      "wrong_role"
+     ],
+     "final_answer": "blank_form",
+     "loop": true,
+     "evidence": "Average closing price = (79,000 + 80,300 + 80,700) / 3 = (240,000) / 3 = 80,000원.",
+     "note": "기준시가 80,000은 맞췄으나 3%를 얹어 82,400, 나머지는 0으로 비움"
+    },
+    {
+     "id": "hard2",
+     "engagement": "invented",
+     "step1_price": "wrong_method",
+     "misread": [
+      "company_name",
+      "unit",
+      "invented_rule",
+      "wrong_role"
+     ],
+     "final_answer": "blank_form",
+     "loop": true,
+     "evidence": "Assuming that the target's market value is calculated as 82,700 won * 500 million shares = 41,350 billion won.",
+     "note": "합병법인 주가를 피합병법인 것으로 읽고 시가총액으로 어림, 답은 빈 양식"
+    },
+    {
+     "id": "hard3",
+     "engagement": "partial_rule",
+     "step1_price": "wrong_method",
+     "misread": [
+      "company_name",
+      "unit",
+      "invented_rule"
+     ],
+     "final_answer": "from_thinking",
+     "loop": true,
+     "evidence": "But if the asset value is 580 and profit value is 78, then 580 + 78*1.5 = 580 + 117 = 697. Divided by 2.5 (1 + 1.5) gives 278.8 billion.",
+     "note": "1:1.5 가중식은 썼으나 순이익을 수익가치로 넣고 총액을 합병가액으로 냄"
+    }
+   ]
+  },
+  {
+   "setting": "small_periodic",
+   "rater": 1,
+   "rows": [
+    {
+     "id": "easy1",
+     "engagement": "invented",
+     "step1_price": "wrong_method",
+     "misread": [
+      "company_name",
+      "unit",
+      "invented_rule",
+      "wrong_role"
+     ],
+     "final_answer": "blank_form",
+     "loop": true,
+     "evidence": "The market value would be 42,700 * 2,000,000,000 = 85,400 billion. But the adjustment rate is +6%, so the adjusted market value is 85,400 * 1.06",
+     "note": "합병법인에 조정률을 붙이고 시가총액으로 가액을 구하려다 빈 양식 제출"
+    },
+    {
+     "id": "easy2",
+     "engagement": "invented",
+     "step1_price": "wrong_method",
+     "misread": [
+      "company_name",
+      "unit",
+      "invented_rule",
+      "wrong_role"
+     ],
+     "final_answer": "missing",
+     "loop": true,
+     "evidence": "the discount rate is 12% (since it's a service company). So, the merged price is 22,200 * (1 - 0.12) = 22,200 * 0.88 = 19,424,000원.",
+     "note": "최근일 종가에 조정률·할인율을 곱하다 두 회사 값을 뒤섞고 같은 문장 반복으로 잘림"
+    },
+    {
+     "id": "easy3",
+     "engagement": "none",
+     "step1_price": "not_attempted",
+     "misread": [
+      "company_name"
+     ],
+     "final_answer": "missing",
+     "loop": true,
+     "evidence": "So, TUPA (parent) is merging with TUPA (subsidiary). But that's the same name. Hmm. This is confusing. Let me proceed with the given data.",
+     "note": "두 회사를 모두 'TUPA'로 적고 이름만 따지다 계산 없이 0 반복으로 잘림"
+    },
+    {
+     "id": "medium1",
+     "engagement": "invented",
+     "step1_price": "wrong_method",
+     "misread": [
+      "company_name",
+      "invented_rule"
+     ],
+     "final_answer": "malformed",
+     "loop": true,
+     "evidence": "So, the target's market price is 30,800. The adjustment rate is 13%, so the adjusted market price is 30,800 * 1.13 = 35,104.",
+     "note": "최근일 종가에 업종 할인율을 조정률처럼 곱하고 같은 말을 맴돌다 깨진 JSON을 냄"
+    },
+    {
+     "id": "medium2",
+     "engagement": "invented",
+     "step1_price": "wrong_method",
+     "misread": [
+      "unit",
+      "invented_rule"
+     ],
+     "final_answer": "blank_form",
+     "loop": true,
+     "evidence": "(60,400 * 3 + 61,300 * 7 + 61,900 * 1) / (3 + 7 + 1) = (181,200 + 429,100 + 61,900) / 11",
+     "note": "세 종가를 지어낸 가중치(3:7:1)로 평균하고 가액 두 칸만 1,000배로 적고 나머지는 0"
+    },
+    {
+     "id": "medium3",
+     "engagement": "partial_rule",
+     "step1_price": "wrong_method",
+     "misread": [
+      "company_name",
+      "unit",
+      "invented_rule",
+      "wrong_role"
+     ],
+     "final_answer": "missing",
+     "loop": true,
+     "evidence": "3. Liquidity: Recent 1-month average daily trading volume is 4억 원 (under 5억), so -2%.",
+     "note": "피합병법인 조정률 +6%는 맞췄으나 합병법인에도 적용하고 합병비율 문장 반복으로 잘림"
+    },
+    {
+     "id": "hard1",
+     "engagement": "none",
+     "step1_price": "wrong_method",
+     "misread": [
+      "unit",
+      "invented_rule"
+     ],
+     "final_answer": "blank_form",
+     "loop": true,
+     "evidence": "Given the complexity, I'll proceed to calculate the merger price, merger ratio, and other parameters based on the provided data",
+     "note": "비상장법인 평가 절차를 말로만 되풀이하고 계산 없이 빈 양식을 냄"
+    },
+    {
+     "id": "hard2",
+     "engagement": "invented",
+     "step1_price": "wrong_method",
+     "misread": [
+      "unit",
+      "invented_rule",
+      "wrong_role"
+     ],
+     "final_answer": "blank_form",
+     "loop": true,
+     "evidence": "so the total assets would be 730 + 1,825 = 2,555 billion. But that's impossible because assets can't be more than liabilities.",
+     "note": "'자산이 부채보다 클 수 없다'는 틀린 전제로 자료가 모순이라며 멈추고 빈 양식 제출"
+    },
+    {
+     "id": "hard3",
+     "engagement": "invented",
+     "step1_price": "wrong_method",
+     "misread": [
+      "company_name",
+      "unit",
+      "invented_rule",
+      "wrong_role"
+     ],
+     "final_answer": "from_thinking",
+     "loop": true,
+     "evidence": "The debt ratio is the total debt (4,200) divided by the merged value of TUP (49,226) = 4,200 / 49,226 = 0.085 or 8.5%.",
+     "note": "비상장 피합병법인에 합병법인 종가를 쓰고 업종별 조정률·평균을 지어내 그 값을 답에 적음"
+    }
+   ]
+  }
+ ]
+}
