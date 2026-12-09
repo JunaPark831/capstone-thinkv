@@ -1,0 +1,348 @@
+
+################ 검토:모델
+
+[0] blocker | thinkv/press.py:32 | 24GB GPU에서는 8B가 프롬프트 첫 계산(prefill)에서 메모리 부족으로 죽는다 — GPU 한 장이 48GB급이어야 한다
+   상황: eager_sparsity 어텐션은 프롬프트를 넣는 첫 계산에서도 층마다 (1, 질의 헤드 수, P, P) 행렬을 통째로 만든다(32행이 질의 길이와 무관하게 eager_attention_forward를 부르고, pilot.py 211~212행에서 모든 설정이 이 구현으로 올라간다). bf16에서 최고점은 원소당 10바이트다(bf16 로짓 2 + softmax용 float32 변환본 4 + float32 출력 4). CPU 프로파일러로 함수 단독 10.5~10.7, 32층 무작위 모형 전체 10.6~10.8바이트/원소를 쟀고, 층 수만큼 쌓이지는 않는다. 지금 DB와 문제 3개로 센 프롬프트는 8B 토크나이저 8,223~8,452토큰, Qwen3 토크나이저 9,122~9,383토큰이다. 8B(헤드 32, P=8,452): 행렬 하나 4.3GiB, 최고 21.3GiB + 가중치 15.0 + 프롬프트 KV 1.0 + 기타 1.2 = 약 38.5GiB, 직전 생성의 캐시(변수 g)가 아직 살아 있어 최대 2.0 더해 약 40.5GiB. 24GB 카드는 8B 프롬프트 4천 토큰대가 한계라 반드시 OOM이고, 40GB A100도 한계가 약 8,200~8,600토큰이라 여유가 없다. pilot.py는 작은 모델을 먼저 돌리므로(206행) 1.7B 생성이 모두 끝난 뒤 8B 첫 문제에서 죽는다. Qwen3-1.7B(헤드 16, P=9,383)는 최고 13.1 + 가중치 3.2 + KV 1.0 + 기타 0.8 = 약 18GiB(직전 캐시 포함 20GiB)라 24GB에 들어간다. 이 숫자는 CUDA 실측이 아니라 계산값이다.
+   고칠 법: 8B를 돌릴 서버는 GPU 한 장이 48GB급(A6000·RTX 6000 Ada 48GiB, A40·L40S 45GiB)이거나 A100 80GB여야 한다. 24GB 두 장짜리는 안 된다(device_map="cuda"가 한 장에 다 올린다). 45GiB 카드의 8B 프롬프트 한계는 약 9,200~9,500토큰이다. 서버를 빌리면 먼저 `python finance/gpu/pilot.py --settings 8b_fullkv --max-new 20 --out /tmp/smoke` 로 세 문제의 첫 계산과 peak_gb를 확인한다. 24GB로 가야 한다면 attn()에서 query.shape[2]가 1024보다 클 때 질의를 1024행씩 잘라 eager_attention_forward를 부르고 출력만 torch.cat(dim=1)으로 잇게 바꾼다(가중치는 None 반환). 무작위 모형(Llama 32층, Qwen3 28층)에서 로짓과 모든 층 K·V가 비트 단위로 같았고 최고 메모리가 10.8에서 3.8바이트/원소로 줄었다. 이 경우 8B는 약 20GiB로 추정되지만 CUDA에서는 확인하지 못했다. generate의 prefill_chunk_size로 줄이면 안 된다(press가 둘째 조각을 디코드로 보아 AssertionError, 재현함).
+
+[1] major | finance/gpu/pilot.py:220 | 문서에 적힌 점검 명령이 본 실행과 같은 결과 파일에 줄을 남겨, 본 실행이 그 문제를 건너뛴다
+   상황: 16행의 점검 명령(`--settings 8b_fullkv --limit 1 --max-new 400`)은 --out 없이 finance/gpu/result/8b_fullkv.jsonl에 (easy1, 시드 0) 줄을 쓴다. 400토큰에서 잘린 생성이다. 본 실행은 (문제, 시드)만 보고 끝난 것으로 치므로(218~221행) 8b_fullkv의 easy1을 다시 돌리지 않는다. 압축 없는 기준선 3문제 가운데 하나가 잘린 결과로 남는다. 줄에 max_new·think_budget·layer가 없어 나중에는 gen_len으로만 구분된다. --think-budget이나 --layer를 바꿔 다시 돌릴 때도 같은 이유로 건너뛴다. 가짜 줄 하나를 둔 파일에 finished()를 불러 {('easy1', 0)}이 나오는 것을 확인했다.
+   고칠 법: 점검 실행은 `--out /tmp/smoke` 처럼 다른 폴더로 보내거나, 본 실행 전에 result 폴더를 비운다. 코드로는 결과 줄에 max_new·think_budget·layer·경계값을 적고 건너뛰기 키에 포함한다.
+
+[2] major | finance/gpu/pilot.py:245 | peak_gb는 세 설정에서 같은 값이 나와 압축 효과를 보여 주지 못한다
+   상황: reset_peak_memory_stats()를 generate 앞에서만 부르므로(233행) 최고점은 프롬프트 첫 계산의 eager 어텐션에서 찍힌다(8B 약 38GiB, 1.7B 약 18GiB). 디코드 때 KV는 8B 기준 압축 없음 최대 2.0GiB, press 약 1.2GiB라 차이가 1GiB 미만이고 최고점에 묻힌다. 무작위 모형에서 fullkv와 periodic의 최고 메모리가 똑같았다(344.1MiB 대 344.1MiB). 직전 생성의 g(캐시)가 다음 첫 계산 동안 살아 있어 직전 설정에 따라 최대 2GiB 흔들리기도 한다. 양자화는 값을 16비트로 되돌려 저장하므로 어떤 GPU 메모리 수치에도 나타나지 않는다.
+   고칠 법: 첫 디코드 스텝에서 reset_peak_memory_stats()를 한 번 더 불러 첫 계산 최고점과 디코드 최고점을 따로 적고, 줄을 쓴 뒤 del g 한다. KV 절감은 메모리 실측이 아니라 input_len·cache_len·labels로 계산한다(프롬프트 토큰 × 16비트 + 남은 생각 토큰 × 라벨별 비트).
+
+[3] major | finance/gpu/pilot.py:227 | small_thinkv를 고르면 8B로 보정한 측정 층 24와 경계값이 Qwen3-1.7B에 그대로 쓰인다 — 오류 없이 근거 없는 라벨이 붙는다
+   상황: Qwen3-1.7B는 28층이라 24번 층이 있어 오류가 나지 않는다. 같은 모양(28층, 질의 헤드 16, KV 헤드 8, 헤드 차원 128)의 무작위 모형에서 희소도가 쌓이고 라벨이 정상적으로 나왔다. 그러나 경계값 0.2955/0.4932는 8B의 프롬프트 하나, 24번 층에서 얻은 값이다(calib/paper_calibration/calibration_chosen.json). 1.7B는 q·k에 RMSNorm이 있어 로짓 크기가 다르고, KV 헤드 하나에 질의 헤드가 2개(8B는 4개)라 최댓값을 고르는 범위가 다르고, 24번 층의 상대 위치도 다르다. 합성 로짓을 phi_win256_mid에 넣으면 로짓 표준편차 2.5→4에서 희소도가 0.10→0.61로 두 경계를 모두 지나고, 같은 표준편차 3에서도 묶음 4개는 0.27(실행 E), 2개는 0.41(추론 R)이다. 라벨이 쏠리면 동작이 달라진다: 전부 전환(T)이면 모든 생각이 2비트가 되고 128토큰마다 앞 구간이 전부 줄어 남는 생각이 평균 약 410토큰(주기 라벨은 약 890), 전부 E·R이면 4비트에 예산 퇴출만 남는다. 지금 pilot.py(17:19 판)는 기본 실행에서 small_thinkv를 뺐지만 --settings로 넣으면 경고 없이 돈다. 실제 1.7B의 희소도 분포는 재지 못했다.
+   고칠 법: 기본값대로 small_thinkv는 돌리지 않는다. 돌리려면 먼저 small_fullkv 생성에서 층별 희소도 분포를 모아 1.7B용 층과 경계값을 정한 뒤 넘긴다. 보정하지 않은 모델에 labels=sparsity면 멈추게 하고, 결과 줄에 layer와 경계값을 적는다. 이미 돌렸다면 결과의 labels·phi_block에서 라벨이 한쪽으로 쏠렸는지 본다.
+
+[4] minor | thinkv/press.py:141 | 측정 층 번호가 모델의 층 수 이상이면 129번째 토큰에서 알기 어려운 오류로 죽는다
+   상황: labels=sparsity인데 layer가 없는 층이면(예: 24층 이하 모델에 기본값 24) attn()이 PHI에 한 번도 값을 넣지 못한다. 둘째 구간이 시작되는 129번째 스텝에서 torch.stack(PHI[0:128])이 "RuntimeError: stack expects a non-empty TensorList"로 죽는다. 24층 무작위 모형으로 재현했다. Qwen3-1.7B(28층)와 8B(32층)는 해당하지 않는다. 작은 모델은 확정 전이라 --model-small을 바꾸면 걸릴 수 있고, 프롬프트 첫 계산과 128토큰을 쓴 뒤에야 드러난다.
+   고칠 법: pilot.py에서 press를 만들기 전에 labels가 sparsity이면 0 <= a.layer < model.config.num_hidden_layers 를 확인하고 아니면 바로 멈춘다.
+
+[5] minor | finance/gpu/pilot.py:248 | avg_bits는 생성 토큰의 라벨만으로 계산해 프롬프트(16비트, 캐시의 약 89%)와 퇴출이 빠진다
+   상황: log_summary(thinkv/eval/run_e4.py 75행)는 생성 토큰에 라벨별 비트(R·E 4, T 2)를 곱해 평균한다. 양자화와 퇴출은 프롬프트 KV를 건드리지 않는다(설계대로이고, 무작위 모형에서 1,500토큰 생성 뒤 프롬프트 구간 K·V가 압축 없는 계산과 비트 단위로 같았다). 그래서 avg_bits는 약 3.8로 찍혀 KV가 4분의 1이 된 것처럼 읽히지만, plan_step만 돌려 계산하면 끝 시점의 전체 KV 비트는 P=8,452에서 8000토큰 생성 시 압축 없음의 약 53%, 1500토큰 생성 시 약 87%다. 설계 문서 6절은 사고 KV 절감률과 전체 KV 절감률을 따로 적으라고 한다.
+   고칠 법: 결과 줄에 전체 KV 비트(input_len × 16 + 남은 생각 토큰 × 라벨별 비트)와 사고 KV 비트를 따로 적거나, 분석 때 input_len·cache_len·labels로 계산한다. avg_bits를 전체 절감률로 인용하지 않는다.
+
+메모: 실제 모델(8B, Qwen3)은 올리지 않았다. 무작위 가중치의 작은 모형(CPU)과 검색용 임베딩 모델만 썼고, GPU 메모리는 계산값이다.
+
+1. 검토 중에 바뀐 것
+- pilot.py가 17:19에 바뀌어 기본 조합이 5개가 됐다(small_thinkv 제외). 줄 번호는 이 판 기준이다.
+- cases.json에는 문제가 3개뿐이다(설명문은 9개). 지금 그대로면 생성은 15번이다.
+- 작성 중인 추가 문제의 메모가 최대 약 1,200자라면 프롬프트는 8B 약 8,500토큰, Qwen3 약 9,450토큰으로 추정된다. 아래 결론은 그대로다(8B는 100토큰당 약 0.5GiB).
+
+2. GPU 메모리 추정 (bf16, eager, 원소당 10바이트)
+
+8B, 층마다 (1, 32, P, P):
+| P | 행렬 하나 | 최고점 | 합계 |
+| 7,000 | 2.9GiB | 14.6GiB | 31GiB |
+| 8,000 | 3.8 | 19.1 | 36 |
+| 8,452 | 4.3 | 21.3 | 38.5 |
+| 9,000 | 4.8 | 24.1 | 41.5 |
+
+Qwen3-1.7B, 층마다 (1, 16, P, P):
+| P | 행렬 하나 | 최고점 | 합계 |
+| 8,000 | 1.9GiB | 9.5GiB | 14GiB |
+| 9,000 | 2.4 | 12.1 | 17 |
+| 9,383 | 2.6 | 13.1 | 18 |
+
+- 직전 생성의 캐시가 남아 있으면 약 2GiB가 더 붙는다.
+- 디코드 때 KV는 8B 131,072바이트/토큰(압축 없음 최대 2.0GiB, press 1.2GiB), 1.7B 114,688바이트/토큰이다.
+- press가 더 쓰는 메모리는 퇴출 때의 캐시 복사본(층당 약 40MB)뿐이다.
+- 결론: 1.7B만 돌리면 24GB로 충분하고, 8B는 GPU 한 장이 48GB급이어야 한다.
+
+3. 속도와 시간 (추정)
+- 근거는 지난 AIME 수학 실험 기록이다(8B, A100 80GB를 프로세스 3개가 나눠 씀, 프롬프트 64~146토큰). 압축 없음 13~25토큰/초(문맥 1천 토큰당 약 2.6ms 느려짐), 희소도 라벨 7~12, 주기 라벨 11~15토큰/초.
+- 이번에는 문맥이 8~17천 토큰이라 8B는 압축 없음 약 15, press 약 8~11토큰/초로 본다. 상한 8000토큰까지 가는 생성 하나가 9~17분이다.
+- 그 실험에서 8000토큰을 넘긴 비율은 희소도 라벨 10번 중 8번, 주기 라벨 6번 중 3번, 압축 없음 10번 중 4번이었다. press 설정은 상한까지 간다고 보고 잡는다.
+- 8B는 문제당 약 40분(설정 3개), 1.7B는 그 절반 이하로 본다. 문제 3개면 총 2.5~3시간, 9개면 7~8시간에 설치와 내려받기 약 30분.
+- press의 스텝당 비용은 프롬프트 길이에 비례하지 않는다. 양자화는 마지막 16칸만 건드리고, 퇴출은 8000스텝 중 약 230~280번이다.
+
+4. Qwen3에서 깨지지 않는 것 (같은 모양의 무작위 모형으로 확인)
+- 층 수는 캐시에서 읽고, GQA 묶음은
+
+################ 검토:실행
+
+[0] major | finance/gpu/pilot.py:211 | 8B는 prefill에서 약 37~40GiB를 쓴다 — 40GB 이하 GPU에서는 첫 8B 생성에서 메모리 부족으로 죽는다
+   상황: 모델을 attn_implementation="eager_sparsity"로 올리므로 압축 없는 설정을 포함한 모든 설정이 prefill에서 (쿼리 헤드 × P × P) 어텐션 행렬을 통째로 만든다(thinkv/press.py 32행). 실제 토크나이저로 센 프롬프트는 8B 8,223~8,452토큰, Qwen3-1.7B 9,122~9,383토큰이다. 할당 기록으로 재 보니 이 함수는 행렬 원소 하나당 최대 10바이트를 동시에 잡는다(bf16 행렬 2 + softmax용 float32 복사본 4 + float32 결과 4). 8B(헤드 32, P=8,452)는 일시 메모리 21.4GiB + 가중치 15.0GiB + 캐시 1.0GiB = 37.4GiB이고, 앞 생성의 캐시가 남아 있으면 2GiB가 더 붙는다. 24GB·32GB 카드는 확실히, 40GB 카드도 거의 확실히 죽는다(CUDA에서 float32 복사본이 생략된다 해도 일시 메모리 약 17GiB라 24·32GB의 결론은 같다). 작은 모델(약 18GiB)이 먼저 다 돈 뒤 8B 첫 생성에서 죽으므로 뒤늦게 드러난다. 앞선 AIME 실험은 프롬프트가 128토큰이라 이 경로가 이 크기로 돈 적이 없다. GPU에서 잰 값이 아니라 CPU 할당 기록과 산수로 낸 값이다.
+   고칠 법: 8B는 48GB급 이상(여유를 두려면 80GB)에서 돌린다. 본 실행 전에 8B prefill만 먼저 확인한다: python finance/gpu/pilot.py --settings 8b_fullkv --limit 1 --max-new 50 --out /tmp/pilot_smoke. 코드로 없애려면 쿼리가 여러 줄일 때(prefill) 512행씩 나눠 같은 eager 계산을 하고 이어 붙인다(가중치는 None으로 돌려준다). thinkv/를 건드리지 않으려면 pilot.py에서 그 함수를 새 이름으로 AttentionInterface와 AttentionMaskInterface에 등록해 쓴다. 작은 크기 실험에서 결과가 비트 단위로 같았고 일시 메모리는 418MiB에서 64MiB로 줄었다(512행이면 8B에서 약 1.3GiB).
+
+[1] major | finance/gpu/pilot.py:158 | 독스트링의 점검 명령이 본 실행 결과 폴더에 줄을 남기고, 본 실행은 그 칸을 말없이 건너뛴다
+   상황: 16행의 점검 명령(--settings 8b_fullkv --limit 1 --max-new 400)에는 --out이 없어 본 실행과 같은 finance/gpu/result/8b_fullkv.jsonl에 (easy1, 시드 0) 줄을 쓴다. finished()는 (id, seed)만 보고, 결과 줄에는 max_new·think_budget·layer가 없다. 이어서 본 실행을 돌리면 8B 압축 없음 설정의 easy1을 아무 출력 없이 건너뛰고, 400토큰에서 잘린 점검 줄(truncated=True, parsed=False, 0/11)이 기준 칸의 결과로 남는다. 임시 폴더에 점검 줄을 써 놓고 finished()를 불러 재현했다: 돌릴 문제가 medium1·hard1만 남는다. 같은 이유로 --model-small이나 --think-budget을 바꿔 다시 돌려도 이미 있는 (id, seed)는 전부 건너뛴다. 쓰다 끊긴 줄이 있으면 finished()가 JSONDecodeError로 죽어 이어 돌리기가 안 된다.
+   고칠 법: 독스트링의 점검 명령에 --out 다른폴더를 붙인다. 결과 줄에 max_new·think_budget·layer를 적고, finished()는 model·max_new·think_budget이 지금 인자와 같은 줄만 끝난 것으로 센다(깨진 줄은 건너뛴다). 건너뛴 칸은 한 줄씩 출력한다.
+
+[2] major | finance/gpu/pilot.py:15 | cases.json에는 문제가 3개뿐이다 — 기본 실행은 45번이나 54번이 아니라 15번이다
+   상황: 독스트링 3·15행은 "쉬움·보통·어려움 3개씩", "조합 5개 × 문제 9개 = 45번"이라고 적지만 finance/gpu/cases.json에는 easy1·medium1·hard1 세 문제만 있다(--check 출력이 3줄, 2026-11-25 17:45 확인). 지금 그대로 돌리면 조합 5개 × 3문제 = 15번만 생성되고, 난이도마다 한 문제뿐이다. 또 pilot.py가 검토 도중(17:19) 바뀌어 기본 조합이 6개에서 5개(small_thinkv 제외)로 줄었으므로 과업 설명의 54번도 현재 코드와 맞지 않는다.
+   고칠 법: 나머지 6문제를 cases.json에 넣고 --check로 9줄(난이도별 3개, id 중복 없음)을 확인한 뒤 돌린다. 3문제로 갈 것이면 독스트링과 계획의 횟수·시간 추정을 15번으로 고친다.
+
+[3] major | finance/gpu/pilot.py:138 | grade()가 생각 안의 JSON도 답으로 채점한다 — 잘린 실행이 JSON=True로 기록된다
+   상황: 정규식을 출력 전체에 걸어 마지막 일치를 쓴다. 생성이 상한에서 잘려 최종 답이 없으면 생각 안의 초안이나 프롬프트의 출력 형식을 되뇐 것이 채점된다. 실험: 생각 안에서 형식({"합병가액_합병법인": 0, …, "판정": ""})만 되뇌고 잘린 출력 → parsed=True, 1/11(easy1은 합병교부금 정답이 0.0이라 형식의 0.0과 같다). 생각 안 초안이 정답과 같고 최종 답이 없는 출력 → 11/11. 최종 답이 중첩 괄호라 정규식에 안 걸리면 생각 안의 틀린 초안으로 채점된다. 앞선 AIME 실험 기록(thinkv/result)에서 8,000토큰을 넘긴 생성이 압축 없음 10번 중 4번, thinkv 10번 중 8번이라 이번에도 잘리는 실행이 적지 않을 수 있다. R1-8B는 여는 <think>가 프롬프트에 있어 출력에는 </think>만 나온다(Qwen3는 둘 다 출력에 나온다).
+   고칠 법: 출력을 마지막 "</think>"에서 나눠 그 뒤에서만 JSON을 찾는다. "</think>"가 없으면 parsed=False로 두고 결과 줄에 think_closed를 적는다. 출력 원문이 저장되므로 GPU를 다시 돌리지 않고 다시 채점할 수 있다.
+
+[4] minor | finance/gpu/pilot.py:140 | grade()가 마지막 후보 하나만 엄격한 JSON으로 읽는다 — 쉼표 든 숫자·단위·중첩 괄호에서 정답도 0점이 된다
+   상황: 실험 결과(값은 모두 정답으로 넣음): JSON 숫자에 천 단위 쉼표("신주수": 1,504,350) → parsed=False, 0/11. 문자열 "42,000", "42000원", "1.23배" → 그 항목만 오답. 근거를 객체로 넣은 중첩 괄호, 끝 쉼표, // 주석, 식(28080/42000) → parsed=False. 마지막 후보가 깨지면 앞의 후보로 넘어가지 않는다. "조건부승인"처럼 띄어쓰기만 다른 판정은 오답. 문자열로 적은 숫자("42000")와 코드 블록, \boxed{…}는 제대로 채점된다. 309자리 이상 정수는 OverflowError, 4,300자리 이상은 ValueError가 잡히지 않아 결과 줄을 쓰기 전에 실행 전체가 죽는다(숫자가 길게 반복될 때뿐이라 가능성은 낮다). 메모의 숫자가 전부 "41,200원" 식이라 모델이 쉼표를 옮겨 적을 수 있지만, 실제 빈도는 모델 출력으로 확인하지 못했다.
+   고칠 법: 뒤에서부터 파싱되는 후보를 쓴다(json.JSONDecoder().raw_decode로 "{"마다 읽으면 중첩 괄호도 된다). 파싱 전에 숫자 사이 천 단위 쉼표를 지우고, 문자열 값은 쉼표·단위를 떼고 float로 바꾼다. 판정은 공백을 빼고 비교한다. except에 ValueError·OverflowError를 넣는다. 이렇게 고친 채점 함수로 위의 쉼표·단위·중첩 괄호·띄어쓰기 경우가 모두 11/11이 되는 것을 확인했다. 출력이 저장되므로 실행 뒤에 고쳐도 된다.
+
+[5] minor | finance/gpu/pilot.py:245 | peak_gb와 avg_bits로는 설정 간 KV 메모리를 비교할 수 없다
+   상황: peak_gb는 prefill의 어텐션 행렬이 정한다. 8B는 어느 설정이든 약 36~40GiB로 찍히고, 생성 끝의 캐시 차이(압축 없음 2.0GiB 대 압축 1.2GiB)는 그 안에 가려진다. 또 233행에서 최대값을 지울 때 앞 생성의 g(캐시 최대 2GiB)가 아직 살아 있어 앞 실행의 길이가 다음 줄의 peak_gb에 섞인다. avg_bits(thinkv/eval/run_e4.py 75행)는 생성 토큰만의 평균이라 3.8~4.0으로 나오지만, 16비트로 남는 프롬프트 8,452토큰을 넣으면 캐시 전체 평균은 약 14.7비트다. mean_cache_len은 프롬프트를 포함한 값이고 압축 없는 줄에는 아예 없다. 이 값들을 그대로 곱하거나 비교하면 절감률이 틀리게 나온다.
+   고칠 법: 233행 앞에서 앞 생성의 g를 지운다. KV 메모리는 캐시 길이로 계산해 적는다: 모든 설정에 사고 토큰 캐시의 평균 길이(mean_cache_len − input_len, 압축 없음은 (gen_len − 1) / 2)와 프롬프트를 포함한 평균 비트를 결과 줄에 넣는다. peak_gb는 prefill을 포함한 최대값이라고 밝혀 둔다.
+
+[6] minor | finance/gpu/pilot.py:133 | 주당이익 허용 오차 0.5%가 세금 규칙의 효과보다 넓다 — 규칙을 틀리게 적용한 답도 맞은 것으로 센다
+   상황: 정답 계산기로 확인했다. medium1에서 차입 이자를 세전 그대로 빼면 1년차 주당이익이 4,892원인데 정답 4,911원의 허용 폭(±24.6원) 안이라 맞음으로 센다. hard1에서 통합 비용을 세전으로 빼면 9,049원인데 정답 9,070원의 허용 폭(±45.4원) 안이라 맞음으로 센다. easy1은 같은 실수가 5,952원으로 허용 폭(±29.9원)을 0.1원 차이로 겨우 벗어난다. 제22조(세율)를 적용했는지가 항목 정오에 반영되지 않는다. 허용 오차 식 자체(상대 오차 + 1e-9, 정답이 0이면 정확히 0)는 의도대로 돈다.
+   고칠 법: 정답이 원 미만 버림 정수이므로 주당이익은 ±1~2원 같은 절대 허용 폭으로 좁히거나 0.05%로 줄인다. got이 저장되므로 실행 뒤에 다시 채점할 수 있다.
+
+[7] minor | thinkv/press.py:141 | 측정 층이 모델 층 수 이상이면 129번째 토큰에서 죽는다(작은 모델을 바꿔 small_thinkv를 돌릴 때)
+   상황: --settings small_thinkv에 24층 이하 모델을 주면(예: 16층 모델) layer=24인 층이 없어 희소도가 한 번도 쌓이지 않고, 두 번째 구간의 라벨을 정할 때 torch.stack이 빈 목록을 받아 RuntimeError(stack expects a non-empty TensorList)로 죽는다. 가짜 어텐션 층에 press의 훅을 걸어 재현했다. 기본 실행(small_thinkv 제외)과 Qwen3-1.7B(28층)에서는 일어나지 않는다.
+   고칠 법: 모델을 올린 뒤 thinkv 설정이 있으면 a.layer < model.config.num_hidden_layers를 확인하고, 아니면 생성 전에 멈춘다.
+
+메모: [규모] 지금 파일로는 조합 5개 × 문제 3개 = 15번이다(9문제를 채우면 45번). pilot.py는 검토 도중 17:19에 바뀌었고, 줄 번호는 그 판 기준이다.
+
+[메모리 추정 — GPU 실측 아님] 8B: 가중치 15.0GiB + prefill 일시 20.3~21.4GiB + 캐시 1.0GiB ≈ 36~37.4GiB, 앞 생성의 캐시가 남으면 +2GiB. 48GB급 이상이 필요하고 80GB면 여유가 있다. Qwen3-1.7B: 3.8 + 12.5~13.2 + 1.0 ≈ 17~18GiB.
+
+[문맥 길이] 실제 프롬프트는 Qwen3 9,122~9,383토큰, 8B 8,223~8,452토큰이다. 8,000토큰을 더하면 17,383 / 16,452로 각 모델 한도(40,960 / 131,072) 안이다. 8B 토크나이저의 model_max_length 16,384는 토크나이저 경고 기준일 뿐 생성에는 쓰이지 않는다.
+
+[시간 추정] 앞선 AIME 실험 기록(A100 80GB 한 장에 프로세스 3개)에서 8B는 압축 없음 21~25토큰/초, 압축 설정 7~15토큰/초였다. 8,000토큰을 다 쓰면 한 번에 압축 없음 약 6분, 압축 설정 9~19분이다. 전부 상한까지 간다고 보면 8B 9번이 1.2~2.2시간, 작은 모델 6번은 속도 실측이 없어 8B의 두 배로 가정하면 약 0.5시간으로, 15번에 2~3시간이다(45번이면 5~9시간, 설치·내려받기 제외). 같은 기록에서 8,000토큰을 넘긴 생성이 압축 없음 4/10, thinkv 8/10이라 상한 8,000에서 잘리는 실행이 많을 수 있다.
+
+[확인해서 문제없던 것]
+- press 생성: 가짜 어텐션 층에 훅을 걸어 pilot.py와 같은 순서로 돌렸다. 예산은 프롬프트 + 1,024에서 정확히 지켜지고, 주기적 라벨과 압축 없음에서는 측정 층이 -1이며 희소도 목록이 빈다. 설정이나 모델이 바뀌어도 MEASURE_LAYER와 PHI가 남지 않는다.
+- 메모리 정리: del model만으로 가중치가 풀린다. 설정만으로 만든 아주 작은 무작위 모델로 확인했고 순전파와 생성은 하지 않았다.
+- 생성 종료: eos는 Qwen3 [151645, 151643], 8B [128001]로, 종료 기준과 잘림 판정이 일치한다.
+- 샘플링: 온도 0.6, top_p 0.95가 두 모델의 권장값과 같다. top_k는 Qwen3 20(자기 generation_config), 8B 50(라이브러리 기본)이다.
+- 토크나이저: 두 모델 모두 decode 뒤에 </think>가 남고, 8B 프롬프트의 BOS는 하나다.
+
+[확인하지 못한 것] 실제 모델 생성은 돌리지 않았다. 메모리 숫자는 CPU 할당 기록과 산수이고, 모델이 쉼표 든 숫자를 얼마나 자주 내는지는 모른다.
+
+[그 밖에] setup_db.sh를 돌린 그 셸에는 FINANCE_DSN이 없다(스크립트 안에서만 export하고 ~/.bashrc에 추가한다). 새 셸에서 돌리지 않으면 pilot.py가 5434 포트로 붙으려다 모델을 올리기 전에 죽
+
+
+################ 검증 결과
+
+--- 검증:검색:재현 | real=True confidence=high | key=v2:0dd0b8ff93d01016a88f19d809bbaad51d6ffad063d67ffcc5812bedfbeab840
+   근거: 재현됐다. 지적에 적힌 숫자가 Mac DB(e5-small)에서 토큰 단위까지 그대로 나왔고, 반박할 근거는 찾지 못했다.
+
+**읽은 코드**
+- `finance/gpu/ragdb.py:30` 기본 임베딩 모델은 intfloat/multilingual-e5-small이다.
+- `finance/gpu/ragdb.py:106` 메모 문단들과 질문 글을 한 묶음으로 임베딩한다. `:112~114`에서 질의마다 법령 조각 상위 20개를 받아 조각별로 가장 짧은 거리만 남기고, `:118`에서 인용 조각을 뺀 상위 3개를 보충으로 고른다. 길이 제한은 없다.
+- `finance/gpu/pilot.py:129~131` 질문 글(ASK)은 출력 JSON 틀까지 포함한 고정 문자열이고, `:201`에서 그대로 retrieve에 넘긴다.
+- `finance/gpu/pilot.py:247` 결과 행에 보충 조각 번호는 남지만 임베딩 모델 이름은 없다.
+- `finance/gpu/setup_db.sh:40~42` FINANCE_DSN만 내보내고 build를 돌리므로 서버 DB도 e5-small로 만들어진다.
+
+**돌린 것** (모두 읽기 전용, HF_HUB_OFFLINE=1, 저장소 파일 변경 없음)
+1. `ragdb.py eval`: DB는 2,100조각, e5-small이다.
+   - easy1·medium1의 보충은 시행령/제176조의5/8, 규정
+   고칠 때: - **보충을 끄는 것은 사용자가 정할 일이다.** 유사도 상위 3개 보충은 설계 문서 결정 14(사용자 결정)다. 코드로는 `finance/gpu/pilot.py:201`의 retrieve 호출에 extra=0만 주면 되고, 그대로 62조각에 필요한 조각이 전부 들어오는 것을 확인했다.
+- **질문 글을 빼는 수정은 법령 후보(`ragdb.py:112~114`)에만 건다.** 규정집 고르기(`:109~111`)에는 질문을 남겨도 된다. 다만 e5-small에서는 이것만으로 무관한 긴 조각이 사라지지 않는다. 메모 문단만 써도 자기주식·사모집합투자기구 조각이 들어온다.
+- **KURE-v1로 바꾸면 FINANCE_EMB를 build와 pilot 양쪽에 줘야 한다.** 한쪽만 주면 `ragdb.py:105`의 assert가 LLM을 올리기 전에 멈추므로 조용히 섞이지는 않는다. `setup_db.sh:41`은 FINANCE_DSN만 `~/.bashrc`에 적는다. 서버에서 KURE-v
+
+--- 검증:검색:영향 | real=True confidence=medium | key=v2:a6ff111e1bda64c8f15096943caf5c5b61897234d22b9bf2ee191a6ae590563d
+   근거: 결론: 지적의 사실관계는 지금 코드에서 모두 맞고, 문제 9개 전부(따라서 생성 54번 전부)에서 일어난다. 다만 실행을 깨뜨리거나 설정 간 비교·채점을 무효로 만들지는 않는다. 실제 영향은 (가) 프롬프트 길이와 거기서 나오는 측정값, (나) 8B가 프롬프트를 처리할 때의 GPU 메모리, (다) 임베딩 모델을 나중에 바꾸면 다시 돌려야 하는 비용이다. 심각도는 major보다 낮은 "돌리기 전에 정할 것"이 맞다.
+
+1. 재현: `HF_HUB_OFFLINE=1 .venv-kvpress/bin/python finance/gpu/ragdb.py eval` 결과가 지적과 같다. easy1·medium1의 보충은 시행령/제176조의5/8, 규정/제2-9조/1, 규정/제2-14조/2이고 hard1은 규정/제2-9조/1, 규정/제2-14조/2, 규정/제5-11조/1이다.
+
+2. 문제 9개로 넓혀 확인: finance/gpu/cases.json에는 지금 3문제뿐이라, 스크래치패드 wf1의 초안 6개(easy2, easy3, medium2, medium3, hard2, hard3 .json)를 더해 retrieve를 extra=3과 extra=0으로 돌렸다(/private/tmp/claude-501/-Users-juna-dev-thinkv-kvpress/e47d0e41-e885-492f-9929-acdc379d6687/scratchpad/wf1/i
+   고칠 때: - 보충 3개(설계 문서 결정 14)와 임베딩 모델은 사용자 결정 사항이다. extra=0으로 조용히 바꾸지 말고 사용자에게 확인한다. 사용자가 이미 KURE-v1 반정밀도를 기본으로 정했으므로(프로젝트 메모 기록), 그 변경을 서버에 올리기 전에 끝내는 것이 이 지적의 실질적인 해결이다.
+- 서버에서 생성을 시작하기 전에 볼 것: setup_db.sh가 마지막에 돌리는 ragdb.py eval 출력의 첫 줄(임베딩 모델 이름)과 "유사도로 보충된 것" 줄, 그리고 첫 생성의 입력 토큰 수(8B 기준 KURE면 약 6,900~7,200, e5-small이면 약 8,200~8,500). DB와 질문의 모델이 서로 다르면 ragdb.py 105줄 assert가 LLM을 올리기 전에 멈추므로 돈이 거의 들지 않는다. 둘 다 e5-small로 남아 있으면 아무 경고 없이 돈다.
+- extra를 바꾼다면 pilot.py의 retrieve 호출(지금 파일에서는 201줄. 지적의 200줄은 한 
+
+--- 검증:설치:재현 | real=True confidence=high | key=v2:66be232d3da373f8e0d0d567c366792c27f55fbb3e0382de583489aa22d0f351
+   근거: 반박을 시도했지만 실패했다. 같은 셸에서 이어 돌리면 지적대로 죽는다. 다만 3초 만에 죽고 복구가 쉬워서 "blocker"는 조금 과하다.
+
+1. 코드 확인
+- ~/dev/thinkv-kvpress/finance/gpu/setup_db.sh 40줄은 스크립트 프로세스 안에서만 export하고, 41줄은 ~/.bashrc 끝에 한 줄을 붙인다. 화면에 찍히는 46줄 안내는 "준비 끝. 다음: python finance/gpu/pilot.py"뿐이다. "새 셸에서"라는 조건은 4줄 머리 주석에만 있다.
+- ~/dev/thinkv-kvpress/finance/gpu/ragdb.py 25줄은 FINANCE_DSN이 없으면 127.0.0.1:5434를 쓰고, 69줄 connect()가 그 값으로 접속한다.
+- ~/dev/thinkv-kvpress/finance/gpu/pilot.py 198~200줄은 ragdb를 import하고 임베딩 모델을 올린 뒤 ragdb.connect()를 부른다. LLM을 올리기 전이다.
+- 저장소 전체를 grep하니 FINANCE_DSN을 정하는 곳은 setup_db.sh 40~41줄뿐이다. pilot.py나 다른 파일이 따로 넣어 주지 않는다.
+
+2. 환경 변수 실험 (가짜 HOME, 저장소는 건드리지 않음)
+두 스크립트의 환경 변수 줄(setup_gpu.s
+   고칠 때: - 기본 포트를 플랫폼으로 가르는 수정은 방향이 맞다. darwin은 5434로 남겨야 한다. 이 Mac의 5432는 다른 Docker 컨테이너가 쓰고 있어(lsof에 *:5432 LISTEN), 기본값을 5432로 통일하거나 5432를 먼저 시도하게 만들면 Mac에서 엉뚱한 DB에 붙는다. FINANCE_DSN이 있으면 그 값을 우선하는 동작은 유지한다.
+- ragdb.py 7줄 설명, setup_db.sh 4줄 주석과 46줄 안내문도 함께 고친다.
+- 코드를 안 고치고 export를 앞에 붙이는 방법은 FINANCE_DSN만 해결한다. HF_HOME도 setup_gpu.sh 8줄에서 자식 셸 안에서만 export된다(실험에서 이어진 파이썬의 HF_HOME=None). 서버 이미지가 HF_HOME을 미리 주지 않으면, 같은 셸의 pilot.py는 /workspace/hf에 받아 둔 8B 가중치를 못 보고 기본 캐시(~/.cache/huggingface)에 다시 받는다. 이 결과는 
+
+--- 검증:설치:영향 | real=True confidence=high | key=v2:efe3f556c542e0e54eb7b031e87cb3c3114ce07a171c9b0dbcbf2f8a08e13a13
+   근거: 판정: 지적은 맞고, 이번 실행을 시작 단계에서 멈춘다. 다만 틀린 결과를 남기는 종류가 아니라 몇 초 만에 드러나는 시작 실패다.
+
+코드에서 확인한 것
+- ~/dev/thinkv-kvpress/finance/gpu/setup_db.sh 40줄은 스크립트(자식 프로세스) 안에서만 export 하고, 41줄은 ~/.bashrc 끝에 한 줄을 덧붙일 뿐이다. 46줄 안내문은 "준비 끝. 다음: python finance/gpu/pilot.py"이고, 새 셸이 필요하다는 말은 4줄 주석에만 있다.
+- ~/dev/thinkv-kvpress/finance/gpu/ragdb.py 25줄: FINANCE_DSN이 없으면 127.0.0.1:5434(Mac Docker)로 접속한다. 저장소에서 FINANCE_DSN을 설정하는 곳은 setup_db.sh 40~41줄뿐이다(grep).
+- ~/dev/thinkv-kvpress/finance/gpu/pilot.py 198~201줄: 임베딩 모델을 올린 직후 ragdb.connect()를 부른다. 언어 모델 로딩과 생성(206줄 이후)보다 앞이다.
+- 서버 DB가 5432라는 전제는 setup_db.sh가 스스로 보장한다. set -e 아래에서 42~43줄의 build와 eval이 5432 주소로 성공해야 46줄까지 온다.
+
+재현 1 (환경 변수 전달).
+   고칠 때: - 제안된 수정(ragdb.py 25줄의 기본 포트를 darwin이면 5434, 아니면 5432)은 맞는 방향이다. sys는 18줄에서 이미 import 되어 있고, 환경 변수 우선은 그대로 둔다. 기본값을 모든 플랫폼에서 5432로 바꾸면 안 된다. 이 Mac의 5432에는 다른 Postgres가 떠 있어 서버용 주소로 eval을 돌리면 password authentication failed for user "postgres"로 죽는 것을 확인했다. 7줄 설명문도 함께 고친다.
+- HF_HOME도 같은 구조다(setup_gpu.sh 8~10줄). 재현에서 같은 셸의 setup_db.sh 안과 뒤따르는 파이썬 모두 HF_HOME이 비어 있었다. 서버 이미지가 HF_HOME을 따로 정해 두지 않았다면 pilot.py는 기본 캐시(~/.cache/huggingface)를 보고 8B 가중치(계산상 약 16GB)를 한 번 더 받는다. 포트 기본값만 고치면 이 부분은 남는다. 한 줄로 돌릴 
+
+--- 검증:설치:재현 | real=True confidence=high | key=v2:1b33ab2a935c63cbbe382efb9ef32bae86c9aee8c0bb3c37dc63bd90b7611823
+   근거: 반박 근거를 찾지 못했고, 지적의 수치가 그대로 재현됐다. 다만 NVIDIA GPU가 없어 CUDA OOM 자체는 보지 못했고, 48GB 이상 카드를 빌리면 일어나지 않는 조건부 결함이다.
+
+1) 확인이 없다
+- ~/dev/thinkv-kvpress/thinkv/setup_gpu.sh 13줄은 nvidia-smi 출력만 하고, 28~29줄도 total_memory를 출력만 한다. ~/dev/thinkv-kvpress/finance/gpu/pilot.py 에도 메모리 확인이 없다.
+- finance/docs/finance_rag_design.md 와 finance/gpu/setup_db.sh 어디에도 빌릴 카드 크기가 없다. HANDOFF.md 36줄을 보면 RTX 4090(24GB)도 빌려 써 왔고, docs/e3_paper_calibration_spec.md 119·138줄은 8B 프로세스 하나를 22~23GB("A100 40GB 이상")로 어림해 두었다. 이 과업에는 그 어림이 맞지 않는다.
+
+2) 프롬프트 길이 (실측)
+- pilot.py 223~224줄과 같은 방식(DB 검색, render, apply_chat_template)으로 조립해 쟀다. 명령: HF_HUB_OFFLINE=1 .venv-kvpress/bin/python /private/tmp/claude-501/-Users-juna-
+   고칠 때: - 확인 코드는 thinkv/setup_gpu.sh 가 아니라 finance/gpu/pilot.py 맨 앞(임베딩과 1.7B를 돌리기 전)에 둔다. setup_gpu.sh 는 프롬프트가 100토큰대인 AIME 러너와 같이 쓰고, 설계 문서 10절이 thinkv/ 는 고치지 않는다고 했다.
+- 장치 0 한 장의 total_memory 로 본다. device_map="cuda" 는 한 장만 쓰므로 24GB 두 장(합계 48GB)짜리 서버는 안 된다.
+- 필요량은 프롬프트 토큰 수의 제곱에 비례한다(가중치 + 약 5.1 × 헤드 수 × P² × 2바이트 + KV). 문제를 더해 프롬프트가 길어지면 다시 계산한다. L40S와 A40은 45GiB라 44GiB 기준을 간신히 넘는다.
+- 한 카드에 프로세스를 여러 개 띄우면(AIME 때는 80GB에 3개) 8B는 프로세스당 약 38GiB라 80GB에서도 2개가 한계다.
+- 결과의 peak_gb 는 프리필 임시 텐서가 지배해 8B 세 설정이 모두
+
+--- 검증:실행:재현 | real=True confidence=high | key=v2:a748570cc7da86ce6e89268e77f4230267dd56b90186986d2c89b1819caea26c
+   근거: 재현된다. 반박 근거는 찾지 못했다.
+
+1) 문제 파일
+- ~/dev/thinkv-kvpress/finance/gpu/cases.json 은 길이 3인 목록이다: easy1(쉬움), medium1(보통), hard1(어려움). 난이도마다 1개다.
+- 저장소 안에 다른 문제 파일은 없다. finance 아래 JSON은 cases.json 하나뿐이고, easy2·medium2·hard2 같은 id는 저장소 어디에도 없다.
+
+2) 코드 (~/dev/thinkv-kvpress/finance/gpu/pilot.py)
+- 46행 load_cases 의 기본 경로가 cases.json 이다. 179~184행에서 --check-file 은 정답만 찍고 끝나므로, 실제 실행에서 다른 문제 파일을 고를 방법이 없다.
+- 169행 --settings 기본값은 조합 5개, 170행 --seeds 기본값은 0 하나다.
+- 독스트링 3행은 "쉬움·보통·어려움 3개씩", 15행은 "조합 5개 × 문제 9개 = 45번"이라고 적혀 있다.
+- setup_db.sh 46행은 설치가 끝나면 인자 없이 pilot.py 를 돌리라고 안내한다.
+
+3) 실험 (2026-11-25 17:49~17:52)
+- `pilot.py --check` 출력은 3줄이다.
+- `HF_HUB_OFFLINE=1 .venv-kvpress/bin/python f
+   고칠 때: - 초안 6개는 /private/tmp 아래 임시 폴더에만 있어 재부팅이나 정리로 사라질 수 있다. 검증이 끝나면 바로 cases.json 으로 옮긴다.
+- 나는 이 6개가 읽히고 정답 계산기가 오류 없이 도는 것만 확인했다. 메모 글과 숫자가 맞는지는 확인하지 않았다.
+- 초안 파일은 각각 원소 1개짜리 목록이다. 합칠 때 하나의 목록으로 이어 붙인다. 목록 안에 목록을 넣으면 load_cases 가 TypeError 로 멈춘다.
+- id 가 겹치면 안 된다. 검색 결과(pilot.py 201행 found)와 이어 돌리기(158~162행 finished)가 모두 id 로 구분한다. 겹치면 검색 결과가 덮어써지고, 다시 돌릴 때 조용히 건너뛴다.
+- 9문제로 합쳐도 기본 실행은 45번이다. 54번을 원하면 --settings 에 small_thinkv 를 포함해 6개를 모두 적어야 한다. 독스트링 11행은 1.7B 모델을 보정한 적이 없어 small_thinkv 를 일부러 뺐다고 적
+
+--- 검증:설치:영향 | real=True confidence=high | key=v2:3b722b14ddeec83543b825acf2a3a8378076932f308f6ccca5bfc92c82733b25
+   근거: 반박하지 못했다. 문제 9개와 8B 설정 3개 모두에서 일어나고, 일어나느냐는 빌리는 카드의 메모리에만 달려 있다. 카드는 저장소 어디에도 정해져 있지 않다. CUDA 실측은 없고, 아래는 코드 경로와 CPU 측정에서 계산한 값이다.
+
+1. 코드 확인
+- thinkv/setup_gpu.sh 13줄은 nvidia-smi 출력만 하고, 28~29줄도 총 메모리를 찍기만 한다.
+- finance/gpu/pilot.py 206줄은 small을 먼저, 8b를 나중에 돈다. 211~212줄에서 모든 조합이 bf16, device_map=cuda, eager_sparsity다. 236줄 generate에 예외 처리가 없다. 249~250줄에서 생성이 끝날 때마다 한 줄씩 붙인다.
+- transformers 5.2.0 modeling_llama.py 212~216줄: matmul, 마스크 더하기, softmax(dtype=float32), 다시 bf16으로.
+- generation/utils.py 3854줄: prefill_chunk_size 기본값이 None이라 프롬프트 전체가 한 번에 들어간다.
+- PyTorch SoftMax.cpp(GitHub main): 사본 없이 가는 지름길은 CUDA의 Half 입력뿐이다. bf16은 float32 사본과 float32 결과를 따로 잡는다. 그래서 bf16 2 + 사본 4 + 결과 4 = 원소당 10바이
+   고칠 때: - 카드: 48GB급(A6000, RTX 6000 Ada, L40S, A40)이나 80GB를 빌린다. "A100"은 80GB만 된다. 40GB는 가장 긴 문제(8,516토큰, 약 38.1GiB)에서 여유가 1GiB 안팎이다. 24GB 두 장도 안 된다. device_map="cuda"는 0번 카드만 쓰고 어텐션 행렬은 나눌 수 없다.
+- 검사 위치: thinkv/setup_gpu.sh가 아니라 finance/gpu/pilot.py에 둔다. 설계 문서 10절이 thinkv/는 고치지 않는다고 했고, setup_gpu.sh는 프롬프트가 짧은 기존 실험도 쓴다. dev == "cuda"이고 8b 조합이 있을 때만, 작은 모델을 올리기 전에 검사해 Mac(mps) 점검 경로를 막지 않는다.
+- 문턱값: 44GiB에 딱 맞추지 않는다. L40S와 A40은 nvidia-smi 표시가 46,068MiB(45.0GiB)이고 토치가 보는 총량은 그보다 작다(이 수치는 기억에 의존했고 여기서 확인하지
+
+--- 검증:실행:영향 | real=False confidence=high | key=v2:519993c30dbc7ebb6e9a9ea6c0ada6dd0edcc14500148869c39071fe368fa2b5
+   근거: 지적의 사실 부분은 맞지만 결함이 아니고, 문제 9개로 도는 이번 실행의 완주나 결과에는 영향이 없다.
+
+[사실 확인: 맞다]
+- ~/dev/thinkv-kvpress/finance/gpu/cases.json 은 3문제(easy1, medium1, hard1. 16:10 수정)이고 ".venv-kvpress/bin/python finance/gpu/pilot.py --check" 출력은 3줄이다(17:50 확인).
+- ~/dev/thinkv-kvpress/finance/gpu/pilot.py 3행 "쉬움·보통·어려움 3개씩", 15행 "조합 5개 × 문제 9개 = 45번", 169행 --settings 기본값은 조합 5개(small_thinkv 없음).
+- 모델과 DB만 가짜로 바꾸고 pilot.main()을 그대로 돌린 실험(/private/tmp/claude-501/-Users-juna-dev-thinkv-kvpress/e47d0e41-e885-492f-9929-acdc379d6687/scratchpad/wf1/v_impact_cases9/dryrun_count.py): 지금 cases.json + 기본 설정 = 생성 15번(결과 파일 5개 × 3줄).
+
+[영향이 없는 이유]
+1) 빠진 6문제는 이 워크플로의 "문제 설계" 단계가 만드는 산출물이다. 워크플로 스크립트(~/.cl
+   고칠 때: 코드 수정은 필요 없다. 서버에 올리기 전에 문제 설계 단계가 돌려준 여섯 파일을 finance/gpu/cases.json 에 합치는 일만 남았다.
+(1) 각 파일은 객체 하나가 든 배열이다. 객체를 꺼내 한 배열에 이어 붙인다. 배열째 넣으면 load_cases 가 c[part] 에서 죽는다(--check 에서 바로 드러난다).
+(2) 설계 단계가 돌려준 최종 경로의 파일을 쓴다. 같은 폴더에 hard2_memo_draft*.txt, *_variants.json, *_cands.json 같은 초안이 섞여 있고 hard2.json 은 17:41에 다시 쓰였다.
+(3) 합친 뒤 "pilot.py --check" 가 9줄이고 id 9개가 서로 다르며 난이도별 3개인지 확인한다. 서버에서도 실행 직전에 "python finance/gpu/pilot.py --check | wc -l" 로 9를 확인한다(모델 없이 돈다).
+(4) 독스트링을 15번으로 고치지 않는다. 합치면 3행과 15행이 
+
+--- 검증:모델:영향 | real=True confidence=high | key=v2:3d21cbead8ee2cd8865b20330c40af229136d8d9d7d03bc8180c71a409d17c0b
+   근거: 반박하지 못했다. 문서에 적힌 점검 명령을 서버에서 그대로 치면 이번 실행의 54칸 가운데 1칸(8B, 압축 없음, 첫 문제)이 조용히 400토큰짜리 잘린 줄로 남는다. 다만 완주는 깨지지 않고, 범위는 1칸이다.
+
+**코드 확인** (~/dev/thinkv-kvpress/finance/gpu/pilot.py)
+- 16행 점검 명령에 --out이 없다. 177행에서 --out 기본값은 finance/gpu/result다.
+- 217~221행에서 건너뛰기 키는 조합 파일별 (문제, 시드)뿐이다.
+- 242~248행의 결과 줄에 max_new, think_budget, layer가 없다.
+- 저장소 cases.json은 지금 3문제(easy1, medium1, hard1)이고, --limit 1은 easy1을 고른다. 가짜 줄 하나에 저장소의 finished()를 부르면 {('easy1', 0)}이 나온다.
+
+**재현** (고치지 않은 pilot.py 사본을 스크래치패드에 두고, 모델·토크나이저·압축기·검색만 가짜로 바꿔 main()을 돌렸다. 9문제는 3문제를 복제한 가상 세트다.)
+- 점검 없이 조합 6개 본 실행: 생성 54번.
+- 16행 명령을 그대로 친 뒤 같은 본 실행: 생성 53번. 로그에 8b_fullkv easy1 줄이 없고 건너뛴다는 안내도 없다. 8b_fullkv.jsonl은 9줄이라 겉으로는 완주다
+   고칠 때: - 실행 직전이라 가장 안전한 수정은 문서 한 줄이다. pilot.py 16행 점검 명령에 --out을 붙인다(예: --out finance/gpu/result_smoke). setup_db.sh 마지막 안내에도 같은 명령을 적어 두면 좋다. 건너뛰기 로직을 지금 고치면 재개 기능에 새 결함이 들어갈 수 있다.
+- 이미 기본 폴더로 점검을 돌렸다면 본 실행 전에 finance/gpu/result/8b_fullkv.jsonl을 지운다. 본 실행 뒤에 알았다면 gen_len이 400인 그 줄만 지우고 --settings 8b_fullkv로 다시 돌린다. --settings를 빼면 할 일이 없는 작은 모델까지 다시 올린다.
+- 코드로 고친다면 건너뛰기 키에 넣는 값을 조합마다 달리해야 한다. 압축 없음은 max_new만, 주기적 라벨은 think_budget까지, 희소도 판정은 layer와 경계값까지다. 전부 넣으면 --think-budget만 바꿔도 압축 없는 기준선이 통째로 다시 돈다
+
+--- 검증:실행:재현 | real=True confidence=high | key=v2:4ed67fc9439e2b1866b5858967e388c7624be81f16079179feebcb679e07f62c
+   근거: 반박하지 못했다. 지적한 동작이 실제 main() 흐름에서 그대로 재현된다.
+
+[코드] ~/dev/thinkv-kvpress/finance/gpu/pilot.py
+- 16행 점검 명령에 --out이 없고 177행 기본값이 finance/gpu/result라서, 본 실행(15행)과 같은 파일(217행 out / f"{name}.jsonl")에 쓴다. 249행은 덧붙이기("a")라 본 실행이 점검 줄을 지우지 않는다.
+- 158~162행 finished()는 (id, seed)만 모으고, 220~221행은 출력 없이 continue 한다.
+- 242~248행 결과 줄에 max_new·think_budget·layer가 없다. log_summary(~/dev/thinkv-kvpress/thinkv/eval/run_e4.py 65~76행)가 더하는 것도 avg_bits, labels, phi_block, mean_cache_len, n_evictions뿐이다.
+- 점검 줄을 다른 곳에 쓰라는 안내는 저장소 어디에도 없다(pilot.py, 8b_fullkv, finance/gpu/result 로 전체 검색). finance/gpu/setup_db.sh 46행은 "다음: python finance/gpu/pilot.py"만 안내한다. 예전 실행기의 thinkv/setup_gpu.sh 마지막 줄은 점검 명령에 
+   고칠 때: - 코드를 고치지 않아도 막을 수 있다: 점검은 --out 을 다른 폴더로 주고, 본 실행 전에 서버의 finance/gpu/result가 비어 있는지 확인한다.
+- finished()가 인자가 같은 줄만 세도록 고치면 점검 줄은 파일에 그대로 남아 같은 (문제, 시드)가 두 줄이 된다. 작은 파일로 확인하니 문제별 평균으로 요약할 때 easy1이 5.5/11, 잘림 0.5, 길이 1700으로 나온다. 요약 코드도 같은 기준으로 걸러야 한다. 점검 줄을 아예 다른 폴더에 쓰게 하는 쪽이 더 단순하다.
+- 깨진 줄을 건너뛰기만 하면, 끊긴 줄 끝에 줄바꿈이 없어 다음에 쓰는 줄이 거기에 붙는다. 확인해 보니 그 문제를 한 번 더 헛돌리고, 읽히지 않는 줄이 파일에 남는다. 덧붙이기 전에 파일이 줄바꿈으로 끝나는지 보고, 아니면 줄바꿈을 먼저 쓴다.
+- think_budget은 압축 설정(periodic, thinkv)에만, layer는 thinkv에만 비교한다. 압축 없음 줄은 두 값
+
+--- 검증:모델:재현 | real=True confidence=high | key=v2:4872180be7ea77fa13d36f40528fa64057fd76960c5e8ec24511739bb7a8436e
+   근거: 반박하려 했지만 반박 근거를 찾지 못했고, 지적의 숫자가 그대로 재현됐다. 단, CUDA 실측은 못 했다(Mac에 NVIDIA GPU가 없다). CPU 측정 + PyTorch 소스 + 계산이다.
+
+1) 코드 경로 (읽어서 확인)
+- thinkv/press.py:30~35 — attn()이 질의 길이와 무관하게 32행에서 eager_attention_forward를 부른다. 38~39행에서 "eager_sparsity"로 등록.
+- finance/gpu/pilot.py:211~212 — 모든 설정(압축 없음 포함)이 bf16 + attn_implementation="eager_sparsity", device_map="cuda"(한 장). 206행: 작은 모델 먼저, 8B 나중. 236행 generate에 프롬프트를 나눠 넣는 옵션 없음.
+- transformers 5.2.0(thinkv/setup_gpu.sh:18이 서버에도 같은 버전을 깐다) generation/utils.py의 _prefill: prefill_chunk_size가 None이면 프롬프트 전체를 한 번에 forward. 기본값 None(configuration_utils.py:430), 두 모델의 generation_config.json에도 없다.
+- modeling_llama.py eager_attention_forward: matmul → ×scaling → +ma
+   고칠 때: - 가장 안전한 해결은 코드 수정 없이 GPU 한 장을 48GB급 이상(여유 있게는 80GB)으로 빌리는 것이다. 설계 문서 10절이 thinkv/를 고치지 않는다고 적었고, thinkv/press.py는 다른 실험과 함께 쓰는 파일이다.
+- 스모크 명령은 그대로 써도 되지만 세 가지를 조심한다. (1) peak_gb는 화면 출력이 아니라 /tmp/smoke/8b_fullkv.jsonl에 적힌다. (2) 가장 긴 프롬프트는 둘째 문제(medium1, 8,452토큰)이므로 --limit 1로 줄이면 안 된다. (3) 스모크는 생성이 20토큰이라 직전 생성의 캐시(본 실행에서는 최대 약 2GiB)가 빠진 값이다. 40GB A100은 스모크(약 37.5~38GiB)는 통과하고 본 실행에서 죽을 수 있으니, peak_gb + 2GiB + CUDA 컨텍스트 약 0.5GiB가 카드 용량 안에 들어오는지로 판단한다. 다음 generate 전에 g를 지우면 이 2GiB는 없앨 수 있다.
+- 80G
+
+--- 검증:실행:영향 | real=True confidence=medium | key=v2:9fe03b02d95d864601fbd9b3385c06966192dffd928f1e45aac166497a24127c
+   근거: 반박을 시도했지만 계산은 그대로 섰다. 다만 실제로 죽느냐는 아직 정해지지 않은 GPU 메모리에 달려 있어 확신은 중간이다.
+
+1. 경로 확인
+- ~/dev/thinkv-kvpress/finance/gpu/pilot.py 211~212행이 attn_implementation="eager_sparsity", bfloat16으로 올린다.
+- ~/dev/thinkv-kvpress/thinkv/press.py 30~35행이 transformers 5.2.0의 eager_attention_forward(modeling_llama.py 212~216행)를 그대로 부른다.
+- 압축 없음, 주기적, 희소도 세 설정이 모두 같은 경로다.
+
+2. 직접 돌린 것 (파일은 /private/tmp/claude-501/-Users-juna-dev-thinkv-kvpress/e47d0e41-e885-492f-9929-acdc379d6687/scratchpad/wf1/impact_mem/)
+- tiny_generate.py: pilot.py와 같은 방식(from_pretrained + eager_sparsity + generate)으로 쿼리 헤드 32개짜리 작은 Llama를 CPU에서 돌렸다. prefill은 층마다 한 번, 쿼리 (1,32,P,d)가 통째로 들어가고 마스크는 (1,1,P,P) bf16이다. 동시 최대 할당은 
+   고칠 때: - 가장 안전한 길은 코드 수정 없이 48GB 이상을 빌리는 것이다(A6000, L40S, A40. A100은 80GB만). 빌린 직후 setup_gpu.sh 1단계가 찍는 memory.total로 확인한다.
+- 지적이 제안한 점검 명령(--limit 1)은 40GB 카드에서 거짓 통과한다. 가장 짧은 문제 하나만 돌고 앞 생성의 캐시가 없어 약 37GiB에 그치기 때문이다. --limit 2 이상으로 돌리고, 결과 줄의 peak_gb가 카드 메모리보다 3GiB 이상 작은지 본다.
+- 점검은 반드시 다른 --out으로 돌린다. 기본 result/에 쓰면 finished()가 본 실행에서 그 문제를 건너뛰어 잘린 결과가 남는다. pilot.py 16행의 점검 예시가 이 경우다.
+- 프롬프트를 512행씩 나누는 코드로 고칠 때 주의할 점:
+  - 쿼리가 한 줄인 decode는 thinkv.press.attn을 그대로 불러야 희소도 값이 쌓인다. 빠뜨리면 8b_thinkv가 129번째 토
+
+--- 검증:모델:영향 | real=True confidence=high | key=v2:8626389606be95b0ceef0d998cb12d30519b300be6151378b1b1ea66cc11b48f
+   근거: 결론: 반박하지 못했다. 이번 실행의 8B 생성 27번 전부가 프롬프트 첫 계산에서 한 장에 약 37~40GiB를 요구한다. 한 장 45GiB 미만 카드에서는 8B 절반이 통째로 못 돌고, 45GiB 이상이면 완주와 정답률에는 영향이 없다. 어떤 카드를 빌릴지는 코드와 문서 어디에도 정해져 있지 않으므로 빌리기 전에 지켜야 할 조건으로서 유효하다. 숫자는 CUDA 실측이 아니라 CPU 측정과 계산이다.
+
+1. 문제 9개 전부에서 성립한다(지적은 3개만 셌다). pilot.py 223~225행과 같은 조립으로 cases.json 3개와 스크래치패드 초안 6개를 지금 DB(multilingual-e5-small)로 셌다: 8B 토크나이저 8,223~8,516토큰, Qwen3 토크나이저 9,122~9,451토큰. 가장 긴 것은 medium2(8,516)와 hard2(8,508)다. 유사도 보충 3개를 전부 빼도 8B는 6,582토큰 이상이다.
+   명령: HF_HUB_OFFLINE=1 .venv-kvpress/bin/python /private/tmp/claude-501/-Users-juna-dev-thinkv-kvpress/e47d0e41-e885-492f-9929-acdc379d6687/scratchpad/wf1/v_impact_oom/count9.py
+
+2. 코드 경로. thinkv/press.py:32는 질의 길이와 무관하게 eag
+   고칠 때: - 코드를 고치지 말고 GPU 선택으로 해결하는 편이 안전하다. 한 장 45GiB 이상이어야 한다: A6000 48GB, L40S·A40, A100은 80GB판만. 24GB와 A100 40GB는 안 되고, 24GB 두 장도 안 된다(pilot.py:197, 211이 한 장에 다 올린다). 45GiB 카드는 여유가 약 4GiB다.
+- 스모크는 반드시 --out을 따로 준다(/tmp/smoke). 기본 결과 폴더에 쓰면 finished()(pilot.py:158~162, 220)가 본 실행에서 그 문제를 건너뛰어 20토큰짜리 줄이 결과로 남는다.
+- 스모크의 peak_gb는 본 실행보다 최대 약 1GiB 낮게 나온다. 직전 생성 캐시가 스모크에서는 P+20토큰이지만 fullkv 본 실행에서는 P+8000토큰까지다(8B는 토큰당 0.125MiB). 스모크 peak_gb에 1.5GiB 이상을 더해도 카드 용량 안이어야 통과로 본다.
+- pilot.py는 --settings 순서와 무관하게 
+
+--- 검증:모델:재현 | real=True confidence=high | key=v2:a366f54d5095dfbadc69295a7d084f0efc41dbc2ecc3a73475bda582d749f754
+   근거: 반박하지 못했다. 지적한 동작은 그대로 재현된다. 다만 실제 8B 가중치로는 돌리지 않았고(다른 검증 작업으로 Mac 메모리 여유가 15~35%였다), 400토큰에서 잘린다는 부분은 간접 근거다.
+
+**코드** (~/dev/thinkv-kvpress/finance/gpu/pilot.py)
+- 16행 점검 명령에 `--out`이 없고, 177행 기본값이 `HERE / "result"`라 본 실행과 같은 `finance/gpu/result/8b_fullkv.jsonl`에 쓴다.
+- 184행 `cases[:a.limit]`의 첫 문제는 지금 cases.json 기준 easy1이다(문제는 easy1, medium1, hard1 세 개).
+- 158~162행 `finished()`의 키는 (id, seed)뿐이고, 218~221행이 그것만 보고 건너뛴다. 결과 폴더를 비우는 코드는 없다.
+- 242~248행 결과 줄에 max_new, think_budget, layer가 없다. 압축 없는 설정은 `log_summary(None)`이 `{"avg_bits": 16.0}`만 더한다(thinkv/eval/run_e4.py:65~69).
+
+**실험 1: 저장소와 바이트가 같은 사본, 모델·토크나이저·DB만 가짜**
+- 16행 명령 그대로 실행: `8b_fullkv seed0 easy1 입력=6808 생성=400 잘림=True`, 기
+   고칠 때: 가장 싼 방법은 16행 점검 명령에 `--out`을 다른 폴더로 주는 것이다(수학 실험 때의 `--out thinkv/result_pilot`처럼). 본 실행 직전과 finance/를 서버에 올리기 직전에 finance/gpu/result가 없거나 비어 있는지도 확인한다.
+
+코드로 고친다면 주의할 점:
+1. **키에 넣는 범위**: max_new는 모든 설정에 넣는다. think_budget은 압축 설정에만, layer는 희소도 판정 설정에만 넣는다. 압축 없는 설정까지 넣으면 사고 몫만 바꿔 다시 돌릴 때 기준선도 전부 다시 돈다.
+2. **한 파일에 값이 섞이는 문제**: 키만 넓히면 같은 (문제, 시드) 줄이 한 파일에 여러 개 생겨 집계가 이중으로 센다. 기존 줄의 값이 지금 인자와 다르면 모델을 올리기 전에 멈추게 하거나, 폴더를 나누는 쪽이 안전하다.
+3. **잘림 여부로 판단하지 않기**: `truncated`만 보고 "안 끝났다"고 하면, 본 실행에서 상한 8000에 
+
+--- 검증:실행:재현 | real=True confidence=high | key=v2:eba11da4789237863c8939ece7c1cfdff2e660fc5fbbb286073c7b628c8c8720
+   근거: 반박하지 못했다. 8B는 지금 코드와 프롬프트 길이로 prefill에서 약 37.5GiB가 필요하다. 실제 GPU에서 잰 값은 아니고(Mac에 CUDA 없음), 코드 읽기와 CPU 할당 기록, PyTorch 원본 확인으로 낸 값이다.
+
+**1. 코드 경로**
+- `~/dev/thinkv-kvpress/finance/gpu/pilot.py` 211~212행은 모든 조합의 모델을 `attn_implementation="eager_sparsity"`로 올린다.
+- `~/dev/thinkv-kvpress/thinkv/press.py` 30~38행의 `attn`이 Llama의 `eager_attention_forward`를 그대로 부른다. 이 함수는 행렬곱, `* scaling`, `+ mask`, `softmax(dtype=float32).to(bf16)` 순서로 매번 새 텐서를 만든다.
+- transformers 5.2.0의 `_prefill`(generation/utils.py 3853~3857행)은 `prefill_chunk_size`가 None이면 프롬프트 전체를 한 번에 넣는다. pilot.py 236행과 두 모델의 generation_config.json 어디에도 이 값이 없다.
+- Llama(modeling_llama.py 275행)와 Qwen3(modeling_qwen3.py 276행) 모두
+   고칠 때: **카드로 해결할 때**
+- 8B는 48GB급 이상에서 돌린다. L40S·A40은 실제 약 45GiB라 여유가 약 5GiB뿐이다.
+- 80GB 카드 하나에 8B 프로세스 둘을 동시에 띄우지 않는다(둘이면 75~79GiB). 앞선 AIME 실행처럼 세 개로 나눠 돌리는 방식은 안 된다.
+- 8B의 행렬은 원소가 2.29e9개로 2^31을 넘는다. 이 크기로는 이 프로젝트에서 GPU로 돈 적이 없으니 큰 카드에서도 점검 실행을 먼저 한다.
+
+**점검 실행**
+- `--out`을 반드시 따로 준다. 기본 폴더에 쓰면 `finished()` 때문에 본 실행이 그 문제를 건너뛴다.
+- `--limit 2`로 돌려 앞 생성의 캐시가 남는 둘째 생성까지 본다.
+- 결과 jsonl의 `peak_gb`가 36~38 근처인지 확인한다.
+
+**코드로 고칠 때**
+- `generate(prefill_chunk_size=512)`는 쓰지 않는다. 작은 모델로 확인하니 압축 없는 설정은 돌지만, ThinKV

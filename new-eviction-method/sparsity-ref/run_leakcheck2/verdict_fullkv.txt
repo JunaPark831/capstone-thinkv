@@ -1,0 +1,2 @@
+same=True growth_kb=406 small_kb=7 tok_per_s=10.0 gen=1500 foot_end_gb=16.04
+NO

@@ -1,0 +1,1 @@
+12-06 20:09 무압축 확인: same=True growth_kb=406 small_kb=7 tok_per_s=10.0 gen=1500 foot_end_gb=16.04 | 8층 투표 확인: same=True growth_kb=1253 small_kb=21 tok_per_s=7.6 gen=1500 foot_end_gb=16.95 → 방식: chunk4 vote8 two, 마스크 끔: 1

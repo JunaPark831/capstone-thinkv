@@ -1,0 +1,1 @@
+chunk4/vote8/two maxnew=65536 fullkv maxnew=32768 budget=3000 nomask=1

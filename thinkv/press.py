@@ -95,7 +95,7 @@ class ThinKVPress(BasePress):
             if m > 1:
                 prev = self.segments[-1]
                 prev["closed"] = True
-                if prev["type"] == "T":                               #    경우 1
+                if prev["type"] == "T" and self.budget is not None:   #    경우 1 (퇴출을 끄면 이것도 끈다)
                     for i, s in enumerate(self.segments[:-1]):
                         if self._bump(s):
                             bumped.add(i)
@@ -138,7 +138,7 @@ class ThinKVPress(BasePress):
             lab = "R"
         else:
             a = (m - 2) * self.tau
-            phi = torch.stack(PHI[a:a + self.tau]).nanmean().item()
+            phi = PHI[a + self.tau - 1].item()                         # 갱신 시점 한 스텝 값 (논문 D.5). 2026-12-03 전에는 직전 128스텝 평균
             if phi != phi:
                 lab = "R"
             else:

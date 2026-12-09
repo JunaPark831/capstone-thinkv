@@ -52,13 +52,21 @@ def problems():
     return out
 
 
-def make_press(name, seed):
+def make_press(name, seed, budget=None, retain=None, real4=0):
     cfg = SETTINGS[name]
     if cfg is None:
         return None
+    if budget and isinstance(cfg, dict) and cfg["budget"]:   # 퇴출을 켠 ThinKV 계열만 예산을 바꾼다 (--budget)
+        cfg = {**cfg, "budget": budget}
+    if retain and isinstance(cfg, dict) and cfg["budget"]:   # 보존 단계도 퇴출을 켠 설정만 바꾼다 (--retain)
+        cfg = {**cfg, "retain": retain}
     if cfg == "snapkv":
         from kvpress import DecodingPress, SnapKVPress
         return DecodingPress(SnapKVPress(window_size=64), compression_interval=128, target_size=1024)
+    if real4:                                      # 진짜 2·4비트 저장 + Triton 어텐션 (gpu4bit). real4 = 최대 생성 길이
+        assert cfg.get("quant") == "tbq" and cfg["budget"], f"--real4는 유형별 양자화 + 퇴출 설정만: {name}"
+        from gpu4bit.real4 import Real4
+        return Real4(real4, seed=seed, **{k: v for k, v in cfg.items() if k != "quant"})
     return ThinKVPress(seed=seed, **cfg)
 
 
@@ -102,6 +110,10 @@ def main():
     ap.add_argument("--seeds", default="0-7")
     ap.add_argument("--shard", default="0/1")
     ap.add_argument("--limit", type=int, default=30, help="앞에서 몇 문제만 (스모크용)")
+    ap.add_argument("--ids", default="", help="이 문제만 (쉼표로, 예: aime2024/64,aime2024/66)")
+    ap.add_argument("--budget", type=int, default=0, help="퇴출 예산을 이 값으로 (기본 1024). 예산마다 --out 을 다르게 줄 것")
+    ap.add_argument("--retain", default="", help="구간을 줄여 가는 보존 단계 (쉼표로, 기본 64,32,16,8,4). --out 을 다르게 줄 것")
+    ap.add_argument("--real4", action="store_true", help="KV를 GPU에 진짜 2·4비트로 저장 (gpu4bit). --out 을 다르게 줄 것")
     ap.add_argument("--max-new", type=int, default=32768)
     ap.add_argument("--model", default="deepseek-ai/DeepSeek-R1-Distill-Llama-8B")
     ap.add_argument("--out", default=str(HERE.parent / "result"))
@@ -128,11 +140,15 @@ def main():
             for i, item in enumerate(probs[:a.limit]):
                 if (seed * len(probs) + i) % nshard != shard or (item["unique_id"], seed) in done:
                     continue
-                press = make_press(name, seed)
+                if a.ids and item["unique_id"] not in a.ids.split(","):
+                    continue
+                press = make_press(name, seed, a.budget, tuple(map(int, a.retain.split(","))) if a.retain else None, a.max_new if a.real4 else 0)
                 if not isinstance(press, ThinKVPress):
                     tp.MEASURE_LAYER = -1                  # φ 가 필요 없는 설정은 측정을 끈다
                 r = baseline(item, tok, model, device, a.max_new, seed, press=press, press_name=name)
-                r.update(setting=name, correct=bool(r["correct"]), **log_summary(press))
+                r.update(setting=name, budget=getattr(press, "budget", None), retain=getattr(press, "retain", None), correct=bool(r["correct"]), **log_summary(press))
+                if hasattr(press, "stats"):                # real4: 엔진이 실제로 쓰는 바이트, 끝 캐시 길이
+                    r.update(real4=True, **press.stats())
                 with path.open("a") as fh:
                     fh.write(json.dumps(r) + "\n")
                 print(f"{name:9s} seed{seed} {item['unique_id']:14s} ok={r['correct']!s:5s} gen={r['gen_len']:5d} "

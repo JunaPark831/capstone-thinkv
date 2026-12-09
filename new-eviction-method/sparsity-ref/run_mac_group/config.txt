@@ -1,0 +1,1 @@
+tfloor=4 fade=0.8 score=rate maxnew=32768

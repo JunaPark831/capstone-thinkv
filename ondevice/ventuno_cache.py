@@ -57,7 +57,7 @@ class Plan:
             if m > 1:
                 prev = self.segments[-1]
                 prev["closed"] = True
-                if prev["type"] == "T":                   # 경우 1: 전환 구간이 끝나면 그 앞 구간들을 한 단계씩 줄인다
+                if prev["type"] == "T" and self.budget is not None:   # 경우 1: 전환 구간이 끝나면 그 앞 구간들을 한 단계씩 줄인다
                     for i, s in enumerate(self.segments[:-1]):
                         if self._bump(s):
                             bumped.add(i)
@@ -100,7 +100,7 @@ class Plan:
             lab = "R"
         else:
             a = (m - 2) * self.tau
-            phi = torch.stack(self.phi[a:a + self.tau]).nanmean().item()
+            phi = self.phi[a + self.tau - 1].item()                    # 갱신 시점 한 스텝 값 (논문 D.5). 2026-12-03 전에는 직전 128스텝 평균
             if phi != phi:
                 lab = "R"
             else:
@@ -128,17 +128,17 @@ class Pool:
     묶음 번호(키 스케일 행)는 그 묶음의 토큰이 모두 퇴출될 때만 반납한다(결정 A).
     """
 
-    def __init__(self, kind, hkv, d, max_tokens):
+    def __init__(self, kind, hkv, d, max_tokens, device="cpu"):
         self.kind, nb = kind, d * BITS[kind] // 8
         self.bt = BlockTable(max_tokens // G + 3, G)    # 장부만 최대 생성 길이로 잡는다(블록당 수십 바이트)
         self.bt.add_seq()
         self.cap = self.bt.live_mask.size               # 슬롯 번호의 상한
-        u8 = dict(dtype=torch.uint8)
+        u8 = dict(dtype=torch.uint8, device=device)
         self.k, self.v = torch.empty(0, hkv, nb, **u8), torch.empty(0, hkv, nb, **u8)
         self.vs = torch.empty(0, hkv, d // G, **u8)
-        self.gid = torch.empty(0, dtype=torch.int32)
+        self.gid = torch.empty(0, dtype=torch.int32, device=device)
         self.ks = torch.empty(0, hkv, d, **u8)
-        self.kg, self.vg = torch.empty(0), torch.empty(0)
+        self.kg, self.vg = torch.empty(0, device=device), torch.empty(0, device=device)
         self.live = []          # 묶음 번호별 살아 있는 토큰 수
         self.free = []          # 반납된 묶음 번호
 
@@ -146,7 +146,7 @@ class Pool:
         """토큰 16개 k·v [Hkv, 16, D]를 양자화해 장부가 준 슬롯 16개에 쓴다."""
         kp, ks, kg = encode(k, -2, self.kind)
         vp, vs, vg = encode(v, -1, self.kind)
-        slots = torch.tensor([self.bt.append(0, seg, ttype) for _ in range(G)])
+        slots = torch.tensor([self.bt.append(0, seg, ttype) for _ in range(G)], device=self.k.device)
         g = self.free.pop() if self.free else len(self.live)
         if g == len(self.live):
             self.live.append(0)
@@ -168,7 +168,7 @@ class Pool:
 
     def dense(self, slots, dtype):
         """슬롯들을 풀어 K, V [Hkv, n, D]로 돌려준다."""
-        s = torch.tensor(slots)
+        s = torch.tensor(slots, device=self.k.device)
         g = self.gid[s].long()
         K = decode(self.k[s], self.ks[g], self.kg[g][:, None, None], -2, self.kind, dtype)
         V = decode(self.v[s], self.vs[s], self.vg[g][:, None, None], -1, self.kind, dtype)
@@ -178,11 +178,12 @@ class Pool:
 class Layer:
     """층 하나의 KV: 프롬프트 + 열린 묶음 + 풀 두 개."""
 
-    def __init__(self, hkv, d, dtype, max_tokens):
-        self.pk, self.pv = torch.empty(hkv, 0, d, dtype=dtype), torch.empty(hkv, 0, d, dtype=dtype)
-        self.bk, self.bv = torch.zeros(hkv, G, d, dtype=dtype), torch.zeros(hkv, G, d, dtype=dtype)
+    def __init__(self, hkv, d, dtype, max_tokens, device="cpu"):
+        f = dict(dtype=dtype, device=device)
+        self.pk, self.pv = torch.empty(hkv, 0, d, **f), torch.empty(hkv, 0, d, **f)
+        self.bk, self.bv = torch.zeros(hkv, G, d, **f), torch.zeros(hkv, G, d, **f)
         self.nb = 0                                     # 열린 묶음에 든 토큰 수
-        self.pools = {kind: Pool(kind, hkv, d, max_tokens) for kind in BITS}
+        self.pools = {kind: Pool(kind, hkv, d, max_tokens, device) for kind in BITS}
         self.segs = []                                  # 구간 순서대로 (풀, 장부의 Segment)
 
     def __len__(self):
@@ -225,10 +226,11 @@ class Engine:
 
     attn="fused": C++ 융합 커널 (ventuno_attn). 기본값이고 보드에서 쓰는 길이다
     attn="torch": 풀어서 PyTorch로 계산 (M2 임시 구현). ThinKVPress와 비트 단위로 비교하는 테스트에서만 쓴다
+    attn="triton": GPU 융합 커널 (gpu4bit/triton_attn.py). device="cuda"와 같이 쓴다
     """
 
-    def __init__(self, layers, hkv, d, dtype, max_tokens, measure_layer=24, attn="fused", **plan):
-        self.layers = [Layer(hkv, d, dtype, max_tokens) for _ in range(layers)]
+    def __init__(self, layers, hkv, d, dtype, max_tokens, measure_layer=24, attn="fused", device="cpu", **plan):
+        self.layers = [Layer(hkv, d, dtype, max_tokens, device) for _ in range(layers)]
         self.plan, self.measure, self.attn = Plan(**plan), measure_layer, attn
         self.t, self.acts = 0, []
         self.scale_log = []     # decode 토큰마다 (살아 있는 생성 토큰 수, 키 스케일 바이트), 모든 층 합
@@ -249,14 +251,18 @@ class Engine:
         L = self.layers[l]
         L.bk[:, L.nb], L.bv[:, L.nb] = k, v
         L.nb += 1
-        if self.attn == "torch" or l == self.measure:
+        need_phi = l == self.measure and self.plan.labels == "sparsity"   # 희소도는 희소도 라벨일 때만 쓴다
+        if self.attn == "torch" or need_phi:
             # ponytail: 측정 층에서는 fused여도 전부 푼다. 느리면 최근 264칸만 풀게 바꾼다
             K, V = L.dense()
         if self.attn == "torch":
             out = eager(q, K, V, scaling)
+        elif self.attn == "triton":
+            from gpu4bit.triton_attn import attend as triton_attend
+            out = triton_attend(L, q, scaling).to(q.dtype)
         else:
             out = fused(L, q, scaling).to(q.dtype)
-        if l == self.measure:
+        if need_phi:
             self.plan.phi.append(phi_win256_mid(q, K, scaling))
         if l == 0:                                      # 계획은 층 0에서 한 번 세우고 모든 층이 같이 쓴다
             self.t += 1
@@ -296,6 +302,11 @@ def attach(model, engine):
         out = engine.attend(l, query[0, :, 0], key[0, :, -1], value[0, :, -1], scaling)
         return out[None, None], None
 
+    def mask(cache_position, **kw):
+        # decode 스텝(쿼리 1개)에는 마스크를 만들지 않는다. 위 attn 이 쓰지 않는데, 길이가 스텝마다 1씩 늘어 Mac GPU(mps)가
+        # 새 모양마다 컴파일한 그래프를 캐시에 쌓고 지우지 않는다 (토큰당 0.75MB. 2026-12-06 에 7만 토큰대 실행 둘이 맥북 메모리를 다 썼다)
+        return None if cache_position.shape[0] == 1 else eager_mask(cache_position=cache_position, **kw)
+
     AttentionInterface.register("ondevice", attn)
-    AttentionMaskInterface.register("ondevice", eager_mask)   # 없으면 prefill 마스크가 달라져 첫 토큰부터 어긋난다
+    AttentionMaskInterface.register("ondevice", mask)         # prefill 은 eager_mask 그대로: 없으면 prefill 마스크가 달라져 첫 토큰부터 어긋난다
     model.set_attn_implementation("ondevice")

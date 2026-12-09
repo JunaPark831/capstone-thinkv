@@ -1,0 +1,451 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>SLM의 CoT 구분 연구: 새로운 방법 도입</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
+<style>
+/* PDF 만들기: Chrome --headless=new --no-pdf-header-footer --virtual-time-budget=8000 --print-to-pdf=cot_segmentation_new_methods.pdf 이_파일
+   1쪽 오른쪽 분포 곡선(KDE61)만 실제 값이고, 나머지 그림 속 숫자는 설명용 예시다. */
+@page { size: A4; margin: 0 }
+* { box-sizing: border-box; margin: 0; padding: 0 }
+html, body { -webkit-print-color-adjust: exact; print-color-adjust: exact }
+:root { --ink: #14213D; --muted: #5F677A; --paper: #FBFAF7; --panel: #EFECE4; --line: #DAD6CB; --e: #2a78d6; --r: #eb6834; --t: #1baf7a }
+body { font-family: 'Noto Sans KR', 'Apple SD Gothic Neo', sans-serif; color: var(--ink); font-size: 10.5pt; line-height: 1.55; word-break: keep-all }
+.page { width: 210mm; height: 297mm; padding: 13mm 16mm 16mm; position: relative; overflow: hidden; background: var(--paper); break-after: page }
+svg { display: block; width: 100% }
+svg text { font-family: inherit }
+
+.eyebrow { font-size: 9pt; font-weight: 700; color: var(--muted); letter-spacing: 0.02em }
+h1 { font-size: 21pt; font-weight: 700; line-height: 1.28; margin-top: 1mm }
+.sub { font-size: 10.5pt; color: var(--muted); margin-top: 1.5mm; line-height: 1.5 }
+h3 { font-size: 11.5pt; font-weight: 700; line-height: 1.35; margin-top: 5.5mm; margin-bottom: 2mm; display: flex; align-items: center; gap: 2mm }
+h3 .n { flex: none; width: 5.8mm; height: 5.8mm; border-radius: 50%; background: var(--ink); color: var(--paper); font-size: 9pt; display: inline-flex; align-items: center; justify-content: center }
+h3 small { font-size: 9.3pt; font-weight: 400; color: var(--muted) }
+.key { margin-top: 4.5mm; padding-left: 3mm; border-left: 1.2mm solid var(--ink); font-size: 11.5pt; font-weight: 700; line-height: 1.45 }
+.note { font-size: 9pt; color: var(--muted); margin-top: 2.5mm; line-height: 1.5 }
+.foot { position: absolute; left: 16mm; right: 16mm; bottom: 7mm; display: flex; justify-content: space-between; font-size: 8pt; color: var(--muted) }
+.rule { border: 0; border-top: 0.5mm solid var(--ink); margin-top: 3mm }
+
+.legend { display: flex; flex-wrap: wrap; gap: 2mm 6mm; margin-top: 3mm; font-size: 9.5pt }
+.legend span { display: inline-flex; align-items: center; gap: 1.6mm }
+.legend i { width: 3.6mm; height: 3.6mm; border-radius: 0.9mm }
+.legend b { font-weight: 700 }
+
+.chips { display: flex; flex-wrap: wrap; gap: 1.6mm; margin-top: 2mm }
+.chip { background: var(--panel); border-radius: 99px; padding: 0.8mm 3mm; font-size: 9pt; white-space: nowrap }
+
+/* 바꾸는 것 */
+.change { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; margin-top: 3.5mm }
+.change > div { background: #fff; border: 0.5mm solid var(--ink); border-radius: 2.5mm; padding: 3mm 4.5mm 3.5mm }
+.hd { font-size: 8.8pt; font-weight: 700; color: var(--muted) }
+.fromto { display: flex; align-items: baseline; gap: 2.5mm; margin-top: 0.5mm; font-size: 15pt; font-weight: 700; line-height: 1.3 }
+.fromto s { color: var(--muted); font-weight: 500; font-size: 11.5pt; text-decoration-thickness: 0.3mm }
+
+/* 재는 값 · 가설 */
+.kv { display: grid; grid-template-columns: 15mm 1fr; column-gap: 2mm; row-gap: 1.2mm; font-size: 10.3pt; line-height: 1.5; margin-top: 4mm; padding-top: 3.5mm; border-top: 0.3mm solid var(--line) }
+.kv dt { font-weight: 700; color: var(--muted) }
+
+/* 흐름도 */
+.flow { display: flex; align-items: stretch; gap: 1.5mm; margin-top: 3mm }
+.step { flex: 1; background: var(--panel); border-radius: 2.5mm; padding: 3.2mm 3.4mm }
+.step b { display: block; font-size: 10.5pt; line-height: 1.3 }
+.step span { display: block; margin-top: 1mm; font-size: 8.9pt; line-height: 1.45; color: #465066 }
+.arr { align-self: center; font-weight: 700; font-size: 13pt }
+.hot { background: var(--ink); color: var(--paper) }
+.hot span { color: #C9D2E3 }
+
+/* 과업 카드 */
+.tasks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4mm; margin-top: 3mm }
+.task { background: #fff; border: 0.3mm solid var(--line); border-radius: 3mm; padding: 4mm 4.5mm }
+.task svg { width: 22mm; height: 22mm }
+.task b { display: block; font-size: 12pt; margin-top: 2mm; line-height: 1.3 }
+.task p { font-size: 9.3pt; color: var(--muted); line-height: 1.5; margin-top: 1mm }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; margin-top: 3mm }
+.box { background: var(--panel); border-radius: 2.5mm; padding: 3mm 4mm 3.5mm }
+.box .chips { flex-direction: column; align-items: stretch }
+.box .chip { background: #fff; white-space: normal; border-radius: 2mm; padding: 1mm 3mm }
+
+/* 방법 쪽: 그림 사이 간격을 넉넉히 */
+.m > svg:first-of-type { margin-top: 7mm !important }
+.m h3 { margin-top: 10mm; margin-bottom: 3mm }
+.m .kv { margin-top: 9mm; padding-top: 5mm; font-size: 11pt }
+</style>
+</head>
+<body>
+
+<!-- ───────── 1쪽: 기존 방법 ───────── -->
+<section class="page">
+  <div class="eyebrow">SLM의 CoT 구분 연구 · 새로운 방법 도입 · 2026-12-02</div>
+  <h1>기존 방법: 어텐션 희소도 하나로 유형을 나눈다</h1>
+  <p class="sub">모델이 풀이(CoT)를 쓰는 동안, 지금 쓰는 부분이 세 유형 가운데 무엇인지 가려낸다. ThinKV 논문의 방식이다.</p>
+  <div class="legend">
+    <span><i style="background:var(--e)"></i><b>실행</b>계산을 이어 간다</span>
+    <span><i style="background:var(--r)"></i><b>추론</b>조건을 따지고 계획을 세운다</span>
+    <span><i style="background:var(--t)"></i><b>전환</b>풀이의 방향을 바꾼다</span>
+  </div>
+  <hr class="rule">
+
+  <h3><span class="n">1</span>토큰을 만들 때마다 희소도를 잰다</h3>
+  <svg id="spars" viewBox="0 0 712 148"></svg>
+
+  <h3><span class="n">2</span>희소도 분포의 골짜기를 경계값으로 삼는다</h3>
+  <svg id="kde" viewBox="0 0 712 200"></svg>
+
+  <h3><span class="n">3</span>128토큰 평균을 경계값과 비교해 유형을 정한다</h3>
+  <svg id="blocks" viewBox="0 0 712 110"></svg>
+
+  <div class="key">우리 모델에서는 세 무리가 나오지 않았다. 경계값이 넓은 언덕 하나를 세 토막 낼 뿐이다.</div>
+
+  <div class="change">
+    <div><div class="hd">바꾸는 것 ① 구분 방법</div><div class="fromto"><s>희소도 1가지</s><span>→</span>새 방법 5가지</div></div>
+    <div><div class="hd">바꾸는 것 ② 판정 단위</div><div class="fromto"><s>128토큰 평균</s><span>→</span>토큰마다</div></div>
+  </div>
+  <p class="note">대상 모델 DeepSeek-R1-Distill-Llama-8B, s1K 9문제. 기존 희소도를 토큰마다 판정하면 바로 다음 토큰에서 라벨이 바뀌는 비율이 43%였다. 새 신호에서는 이 비율부터 확인한다.</p>
+
+  <div class="foot"><span>SLM의 CoT 구분 연구 · 새로운 방법 도입</span><span>1 / 7</span></div>
+</section>
+
+<!-- ───────── 2쪽: 어텐션 거리 ───────── -->
+<section class="page m">
+  <div class="eyebrow">새로운 방법 1 / 5</div>
+  <h1>어텐션 거리</h1>
+  <p class="sub">지금 만드는 토큰이 가까운 토큰을 보는지, 먼 토큰을 보는지 잰다.</p>
+  <hr class="rule">
+  <svg class="arcs" viewBox="0 0 712 372" style="margin-top:4mm" data-hi="2" data-label="최근 64토큰이 받은 합"
+       data-a='{"t":"가까이 본다","p":[[0,0.5,0.05],[1,0.35,0.05],[1,0.8,0.08],[2,0.1,0.05],[2,0.3,0.10],[2,0.52,0.15],[2,0.74,0.22],[2,0.94,0.30]]}'
+       data-b='{"t":"멀리 본다","p":[[0,0.3,0.12],[0,0.75,0.10],[1,0.12,0.09],[1,0.38,0.12],[1,0.62,0.16],[1,0.88,0.10],[2,0.3,0.07],[2,0.62,0.10],[2,0.92,0.14]]}'></svg>
+  <h3>토큰마다 바로 판정한다 <small>128토큰 평균을 쓰지 않는다</small></h3>
+  <svg class="strip" viewBox="0 0 712 176" data-mode="level" data-seed="11"></svg>
+  <h3>레이어 32개 각각에서 잰다 <small>앞 레이어와 뒤 레이어가 보는 곳이 다를 수 있다</small></h3>
+  <svg class="layers" viewBox="0 0 712 50"></svg>
+  <dl class="kv"><dt>재는 값</dt><dd>최근 64토큰이 받은 어텐션의 합 (0~1). 레이어마다 하나씩.</dd><dt>가설</dt><dd>전환은 앞 문맥을 덜 보고 가까운 곳만 본다.</dd></dl>
+  <div class="foot"><span>그림 속 숫자는 설명용 예시다. 낮음·중간·높음이 어느 유형인지는 측정 뒤에 정한다.</span><span>2 / 7</span></div>
+</section>
+
+<!-- ───────── 3쪽: 문제 본문 비중 ───────── -->
+<section class="page m">
+  <div class="eyebrow">새로운 방법 2 / 5</div>
+  <h1>문제 본문 비중</h1>
+  <p class="sub">지금 만드는 토큰이 문제 글을 얼마나 다시 보는지 잰다.</p>
+  <hr class="rule">
+  <svg class="arcs" viewBox="0 0 712 372" style="margin-top:4mm" data-hi="0" data-label="문제 본문이 받은 합"
+       data-a='{"t":"문제를 다시 읽는다","p":[[0,0.2,0.13],[0,0.5,0.18],[0,0.82,0.14],[1,0.4,0.10],[1,0.8,0.15],[2,0.4,0.12],[2,0.9,0.18]]}'
+       data-b='{"t":"풀이만 본다","p":[[0,0.5,0.04],[1,0.55,0.12],[1,0.85,0.14],[2,0.25,0.18],[2,0.6,0.22],[2,0.93,0.30]]}'></svg>
+  <h3>토큰마다 바로 판정한다 <small>128토큰 평균을 쓰지 않는다</small></h3>
+  <svg class="strip" viewBox="0 0 712 176" data-mode="level" data-seed="29"></svg>
+  <h3>레이어 32개 각각에서 잰다 <small>앞 레이어와 뒤 레이어가 보는 곳이 다를 수 있다</small></h3>
+  <svg class="layers" viewBox="0 0 712 50"></svg>
+  <dl class="kv"><dt>재는 값</dt><dd>문제 본문 토큰이 받은 어텐션의 합 (0~1). 레이어마다 하나씩.</dd><dt>가설</dt><dd>추론은 문제 조건을 다시 읽고, 실행은 직전 계산을 본다.</dd></dl>
+  <div class="foot"><span>그림 속 숫자는 설명용 예시다. 낮음·중간·높음이 어느 유형인지는 측정 뒤에 정한다.</span><span>3 / 7</span></div>
+</section>
+
+<!-- ───────── 4쪽: 다음 토큰 엔트로피 ───────── -->
+<section class="page m">
+  <div class="eyebrow">새로운 방법 3 / 5</div>
+  <h1>다음 토큰 엔트로피</h1>
+  <p class="sub">모델이 다음에 쓸 말을 얼마나 망설이는지 잰다.</p>
+  <hr class="rule">
+  <svg id="ent" viewBox="0 0 712 372" style="margin-top:4mm"></svg>
+  <h3>토큰마다 바로 판정한다 <small>128토큰 평균을 쓰지 않는다</small></h3>
+  <svg class="strip" viewBox="0 0 712 176" data-mode="level" data-seed="47"></svg>
+  <dl class="kv"><dt>재는 값</dt><dd>다음 토큰 확률이 얼마나 퍼져 있나(엔트로피). 모델 출력에서 나오므로 스텝마다 값 하나다.</dd><dt>가설</dt><dd>방향을 바꾸는 순간에 모델이 더 망설인다.</dd></dl>
+  <div class="foot"><span>그림 속 문장과 숫자는 설명용 예시다. 낮음·중간·높음이 어느 유형인지는 측정 뒤에 정한다.</span><span>4 / 7</span></div>
+</section>
+
+<!-- ───────── 5쪽: 은닉 상태 탐침 ───────── -->
+<section class="page m">
+  <div class="eyebrow">새로운 방법 4 / 5</div>
+  <h1>은닉 상태 탐침</h1>
+  <p class="sub">모델 안의 벡터에서 지금 토큰의 유형을 직접 읽는다.</p>
+  <hr class="rule">
+  <svg id="probe" viewBox="0 0 712 372" style="margin-top:4mm"></svg>
+  <h3>토큰마다 바로 판정한다 <small>유형별 확률이 가장 큰 쪽이 그 토큰의 유형이다</small></h3>
+  <svg class="strip" viewBox="0 0 712 176" data-mode="type" data-seed="63"></svg>
+  <dl class="kv"><dt>재는 값</dt><dd>레이어의 은닉 벡터(4096칸)를 분류기(선형 또는 작은 MLP)에 넣어 얻은 유형별 확률. 마지막 레이어를 포함해 레이어마다 분류기 하나.</dd><dt>가설</dt><dd>유형 정보가 모델 안에 있다면 여기서 가장 직접 읽힌다.</dd></dl>
+  <div class="foot"><span>그림 속 숫자는 설명용 예시다. 정답 라벨은 논문이 제시한 키워드(wait, hmm, alternatively 등)에서 시작한다.</span><span>5 / 7</span></div>
+</section>
+
+<!-- ───────── 6쪽: 유형 단어 넣기 ───────── -->
+<section class="page m">
+  <div class="eyebrow">새로운 방법 5 / 5</div>
+  <h1>유형 단어 넣기</h1>
+  <p class="sub">풀이 글 안에 Reasoning · Execution · Transition 이라는 단어를 넣어 구간을 표시한다. 모델이 이미 아는 단어라 추가 학습이 필요 없다.</p>
+  <hr class="rule">
+  <h3 style="margin-top:6mm">방법 A · 모델이 스스로 쓴다 <small>질문에 지시 한 줄을 붙인다</small></h3>
+  <svg class="words" viewBox="0 0 712 208" data-who="model"></svg>
+  <h3>방법 B · 우리가 끼워 넣는다 <small>분류기가 유형이 바뀌었다고 판단할 때</small></h3>
+  <svg class="words" viewBox="0 0 712 208" data-who="us"></svg>
+  <div class="two" style="margin-top:8mm">
+    <div class="box"><div class="hd">방법 A에서 확인할 것</div><div class="chips">
+      <span class="chip">긴 풀이 끝까지 단어를 붙이는가</span><span class="chip">정답률이 그대로인가</span><span class="chip">단어가 뒤따르는 내용과 맞는가</span></div></div>
+    <div class="box"><div class="hd">방법 B에서 확인할 것</div><div class="chips">
+      <span class="chip">끼워 넣은 단어가 풀이를 그 유형 쪽으로 끌고 가는가</span><span class="chip">분류기가 틀렸을 때 풀이가 망가지는가</span><span class="chip">정답률이 그대로인가</span></div></div>
+  </div>
+  <div class="key">A는 모델이 자기 유형을 밝히는 것이고, B는 유형을 바깥에서 정해 주는 것이다.</div>
+  <div class="foot"><span>그림 속 문장은 설명용 예시다. A에서 모델이 지시를 끝까지 따르지 않으면, 단어를 쓰도록 추가 학습하는 길이 남는다.</span><span>6 / 7</span></div>
+</section>
+
+<!-- ───────── 7쪽: 추후 작업 ───────── -->
+<section class="page">
+  <div class="eyebrow">추후 작업</div>
+  <h1>응용 과업으로 벤치마크 평가</h1>
+  <p class="sub">구분 방법이 정해지면, 그 라벨로 KV 캐시를 압축해 실제 과업의 정답률을 잰다.</p>
+  <hr class="rule">
+
+  <h3><span class="n">1</span>평가 흐름</h3>
+  <div class="flow">
+    <div class="step hot"><b>새 구분 방법</b><span>토큰마다 유형 라벨</span></div><div class="arr">→</div>
+    <div class="step"><b>유형별 KV 압축</b><span>중요한 유형은 정밀하게, 덜 중요한 유형은 거칠게 저장</span></div><div class="arr">→</div>
+    <div class="step"><b>응용 과업 풀이</b><span>기기 안에서 문서를 찾아 읽고 길게 추론</span></div><div class="arr">→</div>
+    <div class="step"><b>채점</b><span>정답률 · KV 메모리</span></div>
+  </div>
+
+  <h3><span class="n">2</span>응용 과업: 금융 규정 추론 <small>데이터가 기기 밖으로 나가지 않는 환경</small></h3>
+  <div class="tasks">
+    <div class="task">
+      <svg viewBox="0 0 88 88" fill="none" stroke="#14213D" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="14" width="30" height="30" rx="6"/><rect x="50" y="14" width="30" height="30" rx="6"/><path d="M23 44 V54 Q23 62 34 62 H54 Q65 62 65 54 V44"/><path d="M44 62 V76"/><path d="M37 70 L44 78 L51 70"/></svg>
+      <b>합병 심의</b><p>딜 검토 메모를 읽고 내부 규정에 따라 판정과 근거 숫자를 낸다. 문제 9개 준비됨.</p></div>
+    <div class="task">
+      <svg viewBox="0 0 88 88" fill="none" stroke="#14213D" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="10" y="16" width="40" height="52" rx="5"/><path d="M19 30 H41 M19 40 H41 M19 50 H33"/><circle cx="66" cy="56" r="13"/><path d="M52 34 H72"/><path d="M65 27 L73 34 L65 41"/></svg>
+      <b>주식매수청구 대응</b><p>규정집과 예시 메모 3건 준비됨.</p></div>
+    <div class="task">
+      <svg viewBox="0 0 88 88" fill="none" stroke="#14213D" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M10 76 H78"/><rect x="16" y="52" width="12" height="24" rx="2"/><rect x="36" y="38" width="12" height="38" rx="2"/><rect x="56" y="22" width="12" height="54" rx="2"/><path d="M70 10 V22 M64 16 H76"/></svg>
+      <b>유상증자 발행가액 심의</b><p>규정집과 예시 메모 3건 준비됨.</p></div>
+  </div>
+
+  <h3><span class="n">3</span>무엇과 비교하고 무엇을 재나</h3>
+  <div class="two">
+    <div class="box"><div class="hd">비교 대상</div><div class="chips">
+      <span class="chip">압축 없음</span><span class="chip">무작위 라벨 · 고정 순서 라벨</span><span class="chip">기존 희소도 라벨</span><span class="chip"><b>새 구분 방법 5가지</b></span></div></div>
+    <div class="box"><div class="hd">재는 것</div><div class="chips">
+      <span class="chip">정답률 (판정과 숫자)</span><span class="chip">KV 메모리 사용량</span><span class="chip">생성 길이</span></div></div>
+  </div>
+  <div class="key">같은 KV 메모리에서 정답률이 기준선보다 높아야 ‘구분이 쓸모 있다’고 본다.</div>
+  <p class="note">지금 합병 심의 문제지는 8B와 1.7B 모델이 모두 풀지 못했다(판정 6/45, 우연 수준). 문제 난이도를 조정한 뒤 평가한다.</p>
+
+  <div class="foot"><span>SLM의 CoT 구분 연구 · 새로운 방법 도입</span><span>7 / 7</span></div>
+</section>
+
+<script>
+const NS = 'http://www.w3.org/2000/svg', INK = '#14213D', MUTED = '#5F677A', DIM = '#C9C5BA', SOFT = '#AEB6C6', PANEL = '#EFECE4', PAPER = '#FBFAF7';
+const TYPE = { E: ['실행', '#2a78d6'], R: ['추론', '#eb6834'], T: ['전환', '#1baf7a'] };
+const LEVEL = [['낮음', '#D5DAE4'], ['중간', '#7C8AA5'], ['높음', INK]];
+function el(parent, tag, attrs, text) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text != null) e.textContent = text;
+  parent.appendChild(e); return e;
+}
+function rng(seed) { return () => { let t = seed += 0x6D2B79F5; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const T = (p, x, y, s, size, o = {}) => el(p, 'text', Object.assign({ x, y, 'font-size': size, fill: INK }, o), s);
+
+// ── 1쪽 ① 희소도: 막대 60개, 점선(최댓값의 1%) 아래 막대의 비율
+(() => {
+  const svg = document.getElementById('spars'), rand = rng(3), N = 60, base = 116, thr = 15;
+  const low = new Set(); while (low.size < 38) low.add(Math.floor(rand() * N));
+  const hs = Array.from({ length: N }, (_, i) => low.has(i) ? 3 + rand() * 9 : 22 + Math.pow(rand(), 2.2) * 60);
+  let imax = 0; hs.forEach((h, i) => { if (h > hs[imax]) imax = i; }); hs[imax] = 96;
+  hs.forEach((h, i) => el(svg, 'rect', { x: 20 + i * 9, y: base - h, width: 6, height: h, rx: 2, fill: h < thr ? DIM : INK }));
+  el(svg, 'line', { x1: 12, y1: base - thr, x2: 566, y2: base - thr, stroke: MUTED, 'stroke-width': 1.4, 'stroke-dasharray': '5 4' });
+  T(svg, 23 + imax * 9, base - 101, '최댓값', 12, { 'text-anchor': 'middle', fill: MUTED });
+  T(svg, 20, 140, '지금 토큰이 앞 토큰 하나하나에 준 어텐션. 점선 = 최댓값의 1%', 12.5, { fill: MUTED });
+  T(svg, 712, 40, '희소도', 14, { 'text-anchor': 'end', 'font-weight': 700 });
+  T(svg, 712, 80, (low.size / N).toFixed(2), 34, { 'text-anchor': 'end', 'font-weight': 700 });
+  T(svg, 712, 102, '점선 아래 토큰의 비율', 12, { 'text-anchor': 'end', fill: MUTED });
+})();
+
+// ── 1쪽 ② 분포: 왼쪽 = 논문이 기대한 모양(개념), 오른쪽 = 우리 모델의 실제 분포(문제 0012, 레이어 24)
+(() => {
+  const svg = document.getElementById('kde');
+  const KDE61 = [0.351, 0.518, 0.669, 0.785, 0.867, 0.927, 0.98, 1.031, 1.086, 1.143, 1.197, 1.241, 1.273, 1.294, 1.304, 1.307, 1.307, 1.304, 1.304, 1.308, 1.319, 1.334, 1.354, 1.377, 1.399, 1.417, 1.424, 1.42, 1.411, 1.404, 1.404, 1.412, 1.427, 1.442, 1.45, 1.444, 1.425, 1.398, 1.368, 1.337, 1.301, 1.257, 1.2, 1.127, 1.041, 0.944, 0.838, 0.721, 0.597, 0.471, 0.352, 0.247, 0.163, 0.102, 0.061, 0.034, 0.018, 0.009, 0.004, 0.001, 0.0];
+  const ideal = Array.from({ length: 61 }, (_, i) => { const x = i / 60; return [[0.2, 1], [0.5, 0.92], [0.8, 0.84]].reduce((s, [m, w]) => s + w * Math.exp(-0.5 * ((x - m) / 0.075) ** 2), 0); });
+  [[0, '논문이 기대한 모양: 세 무리', ideal, [0.35, 0.65]], [372, '우리 모델에서 실제로 나온 모양: 넓은 언덕 하나', KDE61, [0.2955, 0.4932]]].forEach(([x0, title, f, th]) => {
+    const W = 320, X = v => x0 + 10 + v * W, top = 46, bot = 150, max = Math.max(...f);
+    T(svg, x0, 16, title, 13.5, { 'font-weight': 700 });
+    const pts = f.map((v, i) => `${X(i / 60).toFixed(1)} ${(bot - v / max * (bot - top)).toFixed(1)}`);
+    el(svg, 'path', { d: `M${X(0)} ${bot} L${pts.join(' L')} L${X(1)} ${bot} Z`, fill: INK, 'fill-opacity': 0.1 });
+    el(svg, 'path', { d: `M${pts.join(' L')}`, fill: 'none', stroke: INK, 'stroke-width': 2.5, 'stroke-linejoin': 'round' });
+    th.forEach((v, i) => { el(svg, 'line', { x1: X(v), y1: 34, x2: X(v), y2: bot, stroke: MUTED, 'stroke-width': 1.4, 'stroke-dasharray': '5 4' }); T(svg, X(v), 30, '경계 ' + (i + 1), 11.5, { 'text-anchor': 'middle', fill: MUTED }); });
+    const edges = [0, th[0], th[1], 1];
+    ['E', 'R', 'T'].forEach((k, i) => {
+      el(svg, 'rect', { x: X(edges[i]) + 1, y: bot + 6, width: X(edges[i + 1]) - X(edges[i]) - 2, height: 8, rx: 4, fill: TYPE[k][1] });
+      T(svg, (X(edges[i]) + X(edges[i + 1])) / 2, bot + 32, TYPE[k][0], 13, { 'text-anchor': 'middle' });
+    });
+    T(svg, X(1), bot + 48, '희소도 낮음 → 높음', 11.5, { 'text-anchor': 'end', fill: MUTED });
+  });
+})();
+
+// ── 1쪽 ③ 128토큰 묶음마다 평균 → 유형
+(() => {
+  const svg = document.getElementById('blocks'), rand = rng(9);
+  [['R', 0.5], ['E', 0.24], ['E', 0.3], ['T', 0.78], ['R', 0.52], ['E', 0.22]].forEach(([k, m], b) => {
+    const x0 = b * 120;
+    el(svg, 'rect', { x: x0, y: 0, width: 108, height: 62, rx: 8, fill: PANEL });
+    for (let i = 0; i < 16; i++) { const h = Math.max(3, Math.min(44, (m + (rand() - 0.5) * 0.55) * 46)); el(svg, 'rect', { x: x0 + 8 + i * 5.8, y: 56 - h, width: 3.6, height: h, rx: 1.5, fill: SOFT }); }
+    el(svg, 'line', { x1: x0 + 6, y1: 56 - m * 46, x2: x0 + 102, y2: 56 - m * 46, stroke: INK, 'stroke-width': 2.2 });
+    el(svg, 'path', { d: `M${x0 + 54} 66 V74 M${x0 + 50} 71 L${x0 + 54} 76 L${x0 + 58} 71`, fill: 'none', stroke: MUTED, 'stroke-width': 1.4 });
+    el(svg, 'rect', { x: x0, y: 80, width: 108, height: 9, rx: 4.5, fill: TYPE[k][1] });
+    T(svg, x0 + 54, 106, TYPE[k][0], 13, { 'text-anchor': 'middle' });
+  });
+})();
+
+// ── 어텐션 화살 그림 (2·3쪽): 지금 토큰에서 앞 토큰으로, 굵기 = 어텐션
+const ZX = [[20, 150, '문제 본문'], [156, 560, '앞선 풀이'], [566, 656, '최근 64토큰']];
+document.querySelectorAll('svg.arcs').forEach(svg => {
+  const hi = +svg.dataset.hi;
+  ['a', 'b'].forEach((key, row) => {
+    const { t, p } = JSON.parse(svg.dataset[key]), g = el(svg, 'g', { transform: `translate(0,${row * 190})` }), R = 126, sx = 682;
+    const mass = [0, 0, 0]; p.forEach(([z, , w]) => mass[z] += w);
+    T(g, 20, 22, t, 16.5, { 'font-weight': 700 });
+    T(g, 692, 34, mass[hi].toFixed(2), 32, { 'text-anchor': 'end', 'font-weight': 700 });
+    T(g, 612, 30, svg.dataset.label, 12.5, { 'text-anchor': 'end', fill: MUTED });
+    [...p].sort((a, b) => (a[0] === hi) - (b[0] === hi)).forEach(([z, pos, w]) => {
+      const tx = ZX[z][0] + (ZX[z][1] - ZX[z][0]) * pos, h = Math.min(160, 30 + (sx - tx) * 0.25), c = z === hi ? INK : SOFT;
+      el(g, 'path', { d: `M${sx} ${R} Q${(sx + tx) / 2} ${R - h} ${tx} ${R}`, fill: 'none', stroke: c, 'stroke-width': (1.2 + w * 24).toFixed(1), 'stroke-linecap': 'round', opacity: 0.92 });
+      el(g, 'circle', { cx: tx, cy: R, r: 3.5, fill: c });
+    });
+    ZX.forEach(([a, b, name], zi) => {
+      el(g, 'rect', { x: a, y: R + 5, width: b - a, height: 8, rx: 4, fill: zi === hi ? INK : DIM });
+      T(g, (a + b) / 2, R + 31, name, 13, { 'text-anchor': 'middle', 'font-weight': zi === hi ? 700 : 400, fill: zi === hi ? INK : MUTED });
+      T(g, (a + b) / 2, R + 50, mass[zi].toFixed(2), zi === hi ? 15.5 : 13, { 'text-anchor': 'middle', 'font-weight': zi === hi ? 700 : 400, fill: zi === hi ? INK : MUTED });
+    });
+    el(g, 'rect', { x: sx - 10, y: R - 4, width: 20, height: 20, rx: 4, fill: PAPER, stroke: INK, 'stroke-width': 2.5 });
+    T(g, sx, R + 31, '지금', 13, { 'text-anchor': 'middle', 'font-weight': 700 });
+    T(g, sx, R + 47, '토큰', 13, { 'text-anchor': 'middle', 'font-weight': 700 });
+  });
+});
+
+// ── 토큰마다 판정하는 띠 (2~5쪽). level = 값이 낮음·중간·높음, type = 분류기가 낸 유형별 확률
+document.querySelectorAll('svg.strip').forEach(svg => {
+  const rand = rng(+svg.dataset.seed), X = i => 62 + i * 10.5, top = 12, bot = 112, cy = 126;
+  T(svg, 52, cy + 16, '판정', 12.5, { 'text-anchor': 'end', 'font-weight': 700 });
+  let legend;
+  if (svg.dataset.mode === 'level') {
+    const vals = [[9, 0.22], [13, 0.78], [7, 0.5], [12, 0.2], [8, 0.82], [11, 0.5]].flatMap(([n, m]) => Array.from({ length: n }, () => Math.min(0.97, Math.max(0.03, m + (rand() - 0.5) * 0.34))));
+    const Y = v => bot - v * (bot - top), th = [0.38, 0.62];
+    th.forEach(v => el(svg, 'line', { x1: 58, y1: Y(v), x2: 692, y2: Y(v), stroke: MUTED, 'stroke-width': 1.2, 'stroke-dasharray': '5 4' }));
+    [['높음', 0.81], ['중간', 0.5], ['낮음', 0.19]].forEach(([s, v]) => T(svg, 52, Y(v) + 4, s, 12, { 'text-anchor': 'end', fill: MUTED }));
+    el(svg, 'path', { d: 'M' + vals.map((v, i) => `${X(i) + 4.25} ${Y(v).toFixed(1)}`).join(' L'), fill: 'none', stroke: SOFT, 'stroke-width': 1.5 });
+    vals.forEach((v, i) => {
+      const lv = (v > th[0]) + (v > th[1]);
+      el(svg, 'circle', { cx: X(i) + 4.25, cy: Y(v), r: 3.2, fill: INK });
+      el(svg, 'rect', { x: X(i), y: cy, width: 8.5, height: 22, rx: 2.5, fill: LEVEL[lv][1] });
+    });
+    legend = LEVEL;
+  } else {
+    const order = ['E', 'R', 'T'];
+    T(svg, 52, 58, '유형별', 12, { 'text-anchor': 'end', fill: MUTED }); T(svg, 52, 74, '확률', 12, { 'text-anchor': 'end', fill: MUTED });
+    [[9, 'R'], [13, 'E'], [5, 'T'], [12, 'R'], [9, 'E'], [4, 'T'], [8, 'E']].flatMap(([n, k]) => Array(n).fill(k)).forEach((k0, i) => {
+      const k = rand() < 0.1 ? order[Math.floor(rand() * 3)] : k0, main = 0.55 + rand() * 0.33, a = (1 - main) * rand();
+      const rest = order.filter(o => o !== k), p = { [k]: main, [rest[0]]: a, [rest[1]]: 1 - main - a };
+      let y = bot;
+      order.forEach(o => { const h = p[o] * (bot - top); el(svg, 'rect', { x: X(i), y: y - h + 0.6, width: 8.5, height: Math.max(0.5, h - 1.2), rx: 1.5, fill: TYPE[o][1] }); y -= h; });
+      el(svg, 'rect', { x: X(i), y: cy, width: 8.5, height: 22, rx: 2.5, fill: TYPE[k][1] });
+    });
+    legend = order.map(o => TYPE[o]);
+  }
+  legend.forEach(([name, c], i) => { el(svg, 'rect', { x: 62 + i * 74, y: 159, width: 13, height: 13, rx: 3, fill: c }); T(svg, 80 + i * 74, 170, name, 12.5); });
+  T(svg, 692, 170, '칸 하나 = 토큰 하나', 12.5, { 'text-anchor': 'end', fill: MUTED });
+});
+
+// ── 레이어 띠 (2·3쪽)
+document.querySelectorAll('svg.layers').forEach(svg => {
+  [[0, 10, '앞', '#AEB6C6', INK], [11, 21, '중간', '#5E6E8C', PAPER], [22, 31, '뒤', INK, PAPER]].forEach(([a, b, name, fill, tc]) => {
+    for (let l = a; l <= b; l++) { el(svg, 'rect', { x: 5 + l * 22, y: 0, width: 20, height: 28, rx: 3, fill }); T(svg, 15 + l * 22, 18.5, l, 10.5, { 'text-anchor': 'middle', fill: tc }); }
+    T(svg, (5 + a * 22 + 25 + b * 22) / 2, 45, name, 12.5, { 'text-anchor': 'middle', fill: MUTED });
+  });
+});
+
+// ── 4쪽 엔트로피: 지금까지 쓴 풀이 → 다음 토큰 후보와 확률
+(() => {
+  const svg = document.getElementById('ent'), MONO = 'ui-monospace, Menlo, monospace';
+  [['확신한다', '… 3x = 12, so x =', [['4', 0.90], ['12', 0.04], ['3', 0.03], ['(', 0.02], ['−', 0.01]]],
+   ['망설인다', '… so x = 4.', [['Wait', 0.26], ['So', 0.22], ['But', 0.20], ['Now', 0.17], ['Let', 0.15]]]].forEach(([name, ctx, cand], row) => {
+    const g = el(svg, 'g', { transform: `translate(0,${row * 190})` }), H = -cand.reduce((s, [, v]) => s + v * Math.log(v), 0);
+    T(g, 0, 22, name, 16.5, { 'font-weight': 700 });
+    T(g, 0, 52, '지금까지 쓴 풀이', 12, { fill: MUTED });
+    el(g, 'rect', { x: 0, y: 60, width: 300, height: 46, rx: 8, fill: PANEL });
+    T(g, 16, 89, ctx, 15.5, { 'font-family': MONO });
+    el(g, 'rect', { x: 16 + ctx.length * 9.35 + 6, y: 72, width: 9, height: 22, rx: 2, fill: INK });
+    T(g, 0, 136, '엔트로피', 12.5, { fill: MUTED });
+    T(g, 0, 168, H.toFixed(2), 32, { 'font-weight': 700 });
+    el(g, 'path', { d: 'M312 83 H352 M344 76 L353 83 L344 90', fill: 'none', stroke: INK, 'stroke-width': 2 });
+    T(g, 372, 22, '다음 토큰 후보와 확률', 12, { fill: MUTED });
+    cand.forEach(([tok, v], i) => {
+      const y = 40 + i * 27;
+      T(g, 428, y + 15, tok, 14.5, { 'text-anchor': 'end', 'font-family': MONO, 'font-weight': i ? 400 : 700 });
+      el(g, 'rect', { x: 440, y, width: 220, height: 20, rx: 4, fill: PANEL });
+      el(g, 'rect', { x: 440, y, width: Math.max(3, 220 * v), height: 20, rx: 4, fill: INK });
+      T(g, 712, y + 15, v.toFixed(2), 13.5, { 'text-anchor': 'end', 'font-weight': i ? 400 : 700 });
+    });
+  });
+})();
+
+// ── 5쪽 탐침: 레이어 → 은닉 벡터 → 선형 분류기 → 유형별 확률 → 유형
+(() => {
+  const svg = document.getElementById('probe'), rand = rng(5), LX = l => 36 + l * 20, L = 16, cx = LX(L) + 9;
+  T(svg, 36, 18, '모델의 레이어 32개', 12.5, { fill: MUTED });
+  for (let l = 0; l < 32; l++) { el(svg, 'rect', { x: LX(l), y: 28, width: 18, height: 28, rx: 3, fill: l === L ? INK : '#D5DAE4' }); T(svg, LX(l) + 9, 46.5, l, 10, { 'text-anchor': 'middle', fill: l === L ? PAPER : MUTED }); }
+  const down = (y0, y1) => { el(svg, 'line', { x1: cx, y1: y0, x2: cx, y2: y1 - 7, stroke: INK, 'stroke-width': 2 }); el(svg, 'path', { d: `M${cx - 6} ${y1 - 8} L${cx} ${y1} L${cx + 6} ${y1 - 8} Z`, fill: INK }); };
+  down(58, 96);
+  T(svg, 126, 88, '지금 토큰의 은닉 벡터 (4096칸)', 13, { 'font-weight': 700 });
+  for (let i = 0; i < 48; i++) el(svg, 'rect', { x: 126 + i * 10, y: 98, width: 8, height: 34, rx: 2, fill: INK, 'fill-opacity': (0.1 + rand() * 0.85).toFixed(2) });
+  down(134, 160);
+  el(svg, 'rect', { x: cx - 84, y: 162, width: 168, height: 46, rx: 10, fill: INK });
+  T(svg, cx, 183, '분류기', 15.5, { 'text-anchor': 'middle', 'font-weight': 700, fill: PAPER });
+  T(svg, cx, 200, '선형 또는 작은 MLP', 11.5, { 'text-anchor': 'middle', fill: '#C9D2E3' });
+  el(svg, 'rect', { x: 36, y: 168, width: 196, height: 34, rx: 17, fill: 'none', stroke: MUTED, 'stroke-width': 1.3, 'stroke-dasharray': '5 4' });
+  T(svg, 134, 190, '정답: 키워드 라벨 (학습할 때만)', 12, { 'text-anchor': 'middle', fill: MUTED });
+  el(svg, 'path', { d: `M234 185 H${cx - 92} M${cx - 99} 179 L${cx - 90} 185 L${cx - 99} 191`, fill: 'none', stroke: MUTED, 'stroke-width': 1.4, 'stroke-dasharray': '5 4' });
+  down(210, 236);
+  [['E', 0.12], ['R', 0.71], ['T', 0.17]].forEach(([k, p], i) => {
+    const y = 244 + i * 27;
+    el(svg, 'rect', { x: 150, y: y + 3, width: 13, height: 13, rx: 3, fill: TYPE[k][1] });
+    T(svg, 170, y + 15, TYPE[k][0], 14);
+    el(svg, 'rect', { x: 212, y, width: 290, height: 20, rx: 4, fill: PANEL });
+    el(svg, 'rect', { x: 212, y, width: 290 * p, height: 20, rx: 4, fill: TYPE[k][1] });
+    T(svg, 548, y + 15, p.toFixed(2), 13.5, { 'text-anchor': 'end', 'font-weight': k === 'R' ? 700 : 400 });
+  });
+  el(svg, 'path', { d: 'M558 281 H578 M571 275 L580 281 L571 287', fill: 'none', stroke: INK, 'stroke-width': 2 });
+  el(svg, 'rect', { x: 588, y: 262, width: 124, height: 38, rx: 19, fill: PANEL });
+  el(svg, 'rect', { x: 602, y: 274.5, width: 13, height: 13, rx: 3, fill: TYPE.R[1] });
+  T(svg, 622, 286, '이 토큰은 추론', 13, { 'font-weight': 700 });
+  T(svg, 356, 352, '레이어마다 분류기를 하나씩 학습해, 어느 깊이에서 유형이 가장 잘 읽히는지 비교한다', 13, { 'text-anchor': 'middle', fill: MUTED });
+})();
+
+// ── 6쪽 유형 단어 넣기: 방법 A(모델이 쓴다) · 방법 B(우리가 끼워 넣는다)
+document.querySelectorAll('svg.words').forEach(svg => {
+  const us = svg.dataset.who === 'us', MONO = 'ui-monospace, Menlo, monospace';
+  const lines = [['R', 'Reasoning:', 'The condition says x > 0, so …'], ['E', 'Execution:', '3x + 5 = 17, 3x = 12, x = 4'], ['T', 'Transition:', 'Wait, check the other case …'], ['E', 'Execution:', 'If x < 0 then 3x = −22 …']];
+  if (us) {
+    el(svg, 'rect', { x: 0, y: 8, width: 214, height: 148, rx: 10, fill: INK });
+    T(svg, 107, 44, '분류기', 15.5, { 'text-anchor': 'middle', 'font-weight': 700, fill: PAPER });
+    T(svg, 107, 63, '방법 ①~④ 중 하나', 11.5, { 'text-anchor': 'middle', fill: '#C9D2E3' });
+    ['풀이를 지켜보다가', '유형이 바뀌면', '단어를 끼워 넣는다'].forEach((t, i) => T(svg, 107, 96 + i * 19, t, 13, { 'text-anchor': 'middle', fill: PAPER }));
+  } else {
+    el(svg, 'rect', { x: 0, y: 8, width: 214, height: 148, rx: 10, fill: PANEL });
+    T(svg, 16, 32, '질문에 붙이는 지시', 12, { fill: MUTED });
+    T(svg, 16, 54, '단계마다 아래 단어 중', 13); T(svg, 16, 72, '하나로 시작하라', 13);
+    lines.slice(0, 3).forEach(([k, w], i) => { el(svg, 'circle', { cx: 22, cy: 94 + i * 21, r: 4.5, fill: TYPE[k][1] }); T(svg, 34, 99 + i * 21, w, 13, { 'font-family': MONO, 'font-weight': 700 }); });
+    el(svg, 'path', { d: 'M222 82 H246 M239 75 L248 82 L239 89', fill: 'none', stroke: INK, 'stroke-width': 2 });
+  }
+  T(svg, 262, 16, us ? '풀이' : '모델이 쓴 풀이', 12.5, { 'font-weight': 700 });
+  T(svg, 712, 16, us ? '점선 단어만 우리가 넣고, 뒤는 모델이 이어 쓴다' : '단어도 풀이도 모델이 쓴다', 12, { 'text-anchor': 'end', fill: MUTED });
+  lines.forEach(([k, w, rest], i) => {
+    const y = 28 + i * 34;
+    el(svg, 'rect', { x: 262, y, width: 5, height: 26, rx: 2.5, fill: TYPE[k][1] });
+    const a = { x: 274, y, width: 118, height: 26, rx: 13, fill: '#fff', stroke: INK, 'stroke-width': 1.5 };
+    if (us) { a['stroke-dasharray'] = '5 3'; el(svg, 'path', { d: `M216 ${y + 13} H250 M244 ${y + 8} L252 ${y + 13} L244 ${y + 18}`, fill: 'none', stroke: INK, 'stroke-width': 1.5, 'stroke-dasharray': '5 3' }); }
+    el(svg, 'rect', a);
+    el(svg, 'circle', { cx: 288, cy: y + 13, r: 4.5, fill: TYPE[k][1] });
+    T(svg, 298, y + 18, w, 13, { 'font-family': MONO, 'font-weight': 700 });
+    T(svg, 402, y + 18, rest, 13, { 'font-family': MONO, fill: '#465066' });
+  });
+  let x = 262;
+  [['R', 100], ['E', 130], ['T', 80], ['E', 134]].forEach(([k, w]) => { el(svg, 'rect', { x, y: 172, width: w, height: 10, rx: 5, fill: TYPE[k][1] }); x += w + 2; });
+  T(svg, 262, 202, '단어가 나온 곳부터 다음 단어까지가 한 구간이다', 12.5, { fill: MUTED });
+});
+</script>
+</body>
+</html>

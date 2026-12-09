@@ -1,0 +1,24 @@
+kivi2     seed0 aime2024/64    ok=True  gen= 4122 cache= 4208 292s
+kivi2     seed0 aime2024/66    ok=True  gen= 8147 cache= 8263 674s
+kivi2     seed0 aime2024/68    ok=True  gen= 7656 cache= 7773 640s
+kivi2     seed0 aime2024/69    ok=True  gen= 4040 cache= 4185 309s
+kivi2     seed0 aime2024/71    ok=True  gen= 4725 cache= 4799 370s
+kivi2     seed0 aime2024/72    ok=True  gen= 3579 cache= 3642 242s
+kivi2     seed0 aime2024/75    ok=False gen=21178 cache=21297 1936s
+kivi2     seed0 aime2024/76    ok=True  gen= 6174 cache= 6247 324s
+tbq_only  seed0 aime2024/64    ok=True  gen=13868 cache=13954 1325s
+tbq_only  seed0 aime2024/66    ok=True  gen= 8834 cache= 8950 826s
+tbq_only  seed0 aime2024/68    ok=True  gen= 9042 cache= 9159 511s
+tbq_only  seed0 aime2024/69    ok=True  gen= 4229 cache= 4374 117s
+tbq_only  seed0 aime2024/71    ok=True  gen= 4521 cache= 4595 126s
+tbq_only  seed0 aime2024/72    ok=True  gen= 5038 cache= 5101 437s
+tbq_only  seed0 aime2024/75    ok=True  gen= 5445 cache= 5564 527s
+tbq_only  seed0 aime2024/76    ok=True  gen=10203 cache=10276 1208s
+uniform4  seed0 aime2024/64    ok=True  gen= 6933 cache= 7019 642s
+uniform4  seed0 aime2024/66    ok=True  gen= 7903 cache= 8019 832s
+uniform4  seed0 aime2024/68    ok=False gen= 7282 cache= 7399 702s
+uniform4  seed0 aime2024/69    ok=True  gen= 3039 cache= 3184 210s
+uniform4  seed0 aime2024/71    ok=True  gen= 3291 cache= 3365 196s
+uniform4  seed0 aime2024/72    ok=True  gen= 7824 cache= 7887 709s
+uniform4  seed0 aime2024/75    ok=False gen=11544 cache=11663 1362s
+uniform4  seed0 aime2024/76    ok=False gen= 6742 cache= 6815 459s

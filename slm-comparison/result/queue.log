@@ -1,0 +1,17 @@
+12-09 13:46 Qwen3-1.7B thinkv aime2026/2 시작
+12-09 13:47 Qwen3-1.7B tack aime2026/2 시작
+12-09 15:17 Qwen3-4B fullkv aime2026/2 시작
+--- 재시작 12-09 15:19 순서: OOD·ID 번갈아
+12-09 15:32 Qwen3-4B thinkv aime2026/2 시작
+12-09 15:39 Qwen3-4B tack aime2026/2 시작
+12-09 17:19 Qwen3-1.7B fullkv aime2024/60 시작
+12-09 17:22 Qwen3-1.7B thinkv aime2024/60 시작
+12-09 18:03 Qwen3-1.7B tack aime2024/60 시작
+12-09 18:56 Qwen3-4B fullkv aime2024/60 시작
+12-09 19:01 Qwen3-4B thinkv aime2024/60 시작
+12-09 19:55 Qwen3-4B tack aime2024/60 시작
+--- 재시작 12-09 20:19 상한 32,768 (4B TACK 2024/60 은 4분 만에 멈추고 새 상한으로 다시)
+12-09 20:19 Qwen3-4B tack aime2024/60 시작
+--- 12-09 20:19 4B ThinKV 2024/60 (옛 상한, 38,400토큰에서 답 없음) 멈춤 → 새 상한으로 다시
+--- 12-09 20:19 4B ThinKV 2024/60 다시 돌릴 대기열 따로 띄움 (빈 칸 나면 들어감)
+12-09 20:19 Qwen3-4B thinkv aime2024/60 시작

@@ -32,7 +32,7 @@ def scale_of(byte, glob):
     #E4M3값 반환
     #byte(8비트)-> 실제로 쓰일 스케일
     # *glob는 448범위안으로 좁혔으니 다시 펼쳐준다.(좁히거나)...448이상의 스케일값이 나오는것 가능하게 해줌(glob)
-    return (E4M3[byte.long()]*glob).clamp_min(1e-12)
+    return (E4M3.to(byte.device)[byte.long()]*glob).clamp_min(1e-12)   # GPU에서도 돌게 표를 같은 장치로
     #현재 byte는 8비트...long통해서 64비트로 늘려서 인덱스로 사용가능
 
 def _scale(s_raw): #1바이트내로 표현한 scale값이 아닌 float32로 표현된 scale이다. (s_raw)
@@ -67,7 +67,7 @@ def unpack(packed, bits):
 def values(code, kind):
     """코드 -> 격자 값 float32 (스케일을 곱하기 전)."""
     if kind == "nvfp4":
-        mag, neg = GRID[(code & 7).long()], code >> 3
+        mag, neg = GRID.to(code.device)[(code & 7).long()], code >> 3
     else:
         mag, neg = (code & 1).float(), code >> 1
     return torch.where(neg.bool(), -mag, mag)
@@ -99,7 +99,7 @@ def encode(x, axis, kind):
         #BOUND경계따라 가장 가까운 격자로! (번호임) 
         #격자의 index임
         #음수이면 8더해준다. 1xxx로 맞추어줌.
-        code = torch.bucketize(y.abs().contiguous(), BOUND) | ((y < 0) << 3) 
+        code = torch.bucketize(y.abs().contiguous(), BOUND.to(y.device)) | ((y < 0) << 3) 
 
     #2비트 양자화
     else:

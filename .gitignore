@@ -1,3 +1,7 @@
 .venv*/
 __pycache__/
 .DS_Store
+
+# 실행 중 잠금·쓰는 중 파일
+.busy_*
+*.part

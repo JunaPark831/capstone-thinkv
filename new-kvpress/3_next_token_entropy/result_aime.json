@@ -1,0 +1,50 @@
+{
+ "entropy": [
+  {
+   "TvsE": {
+    "pooled": 0.6421686927825605,
+    "detrended": 0.5349432676377587,
+    "per_problem_median": 0.6149545733354709,
+    "n_problems": 6
+   },
+   "RvsE": {
+    "pooled": 0.5570309370774861,
+    "detrended": 0.5384082542997133,
+    "per_problem_median": 0.5065200759283013,
+    "n_problems": 6
+   },
+   "TvsR": {
+    "pooled": 0.5867176597777816,
+    "detrended": 0.5069148033109029,
+    "per_problem_median": 0.5867627793403862,
+    "n_problems": 8
+   },
+   "flip_rate": 0.505318538358523,
+   "signal": false
+  }
+ ],
+ "top1": [
+  {
+   "TvsE": {
+    "pooled": 0.3660823201053756,
+    "detrended": 0.4772008955003338,
+    "per_problem_median": 0.3902672090807573,
+    "n_problems": 6
+   },
+   "RvsE": {
+    "pooled": 0.44556998763446176,
+    "detrended": 0.46639748340362924,
+    "per_problem_median": 0.48796837574223784,
+    "n_problems": 6
+   },
+   "TvsR": {
+    "pooled": 0.4198294950393698,
+    "detrended": 0.5013380885382093,
+    "per_problem_median": 0.4197983843199661,
+    "n_problems": 8
+   },
+   "flip_rate": 0.4963458963076334,
+   "signal": false
+  }
+ ]
+}

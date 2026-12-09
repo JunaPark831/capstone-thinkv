@@ -1,0 +1,10 @@
+0/576
+64/576
+128/576
+192/576
+256/576
+320/576
+384/576
+448/576
+512/576
+done ~/dev/thinkv-kvpress/new-eviction-method/sparsity-ref/sweep_win512.csv 폭 1.0…0.2 (81개), 문제 9개

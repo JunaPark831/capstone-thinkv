@@ -33,11 +33,12 @@ def baseline(split_item, tokenizer, model, device, max_new_tokens, seed, press=N
 
     torch.manual_seed(seed)
     context_press = press(model) if press is not None else contextlib.nullcontext()
+    extra = {"past_key_values": press.make_cache()} if hasattr(press, "make_cache") else {}   # gpu4bit.Real4: KV를 쌓지 않는 HF 캐시
     with torch.no_grad(), context_press:
         out = model.generate(tokenized_prompt["input_ids"], max_new_tokens=max_new_tokens, do_sample=True,
                              temperature=0.6, top_p=0.95, eos_token_id=tokenizer.eos_token_id,
                              pad_token_id=tokenizer.eos_token_id, attention_mask=tokenized_prompt["attention_mask"],
-                             return_dict_in_generate=True)
+                             return_dict_in_generate=True, **extra)
 
     output = out.sequences
     cache_len = out.past_key_values.layers[0].keys.shape[2]
