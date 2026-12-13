@@ -5,3 +5,6 @@ __pycache__/
 # 실행 중 잠금·쓰는 중 파일
 .busy_*
 *.part
+
+# 풀이 판정용으로 꺼낸 글 (result 의 output 과 같은 내용 + 데이터셋의 문제·공식 풀이). audit_extract.py 로 다시 만든다
+slm-comparison/audit/*/

@@ -15,3 +15,74 @@
 --- 12-09 20:19 4B ThinKV 2024/60 (옛 상한, 38,400토큰에서 답 없음) 멈춤 → 새 상한으로 다시
 --- 12-09 20:19 4B ThinKV 2024/60 다시 돌릴 대기열 따로 띄움 (빈 칸 나면 들어감)
 12-09 20:19 Qwen3-4B thinkv aime2024/60 시작
+12-09 20:52 Qwen3-1.7B fullkv aime2026/9 시작
+12-09 21:06 Qwen3-1.7B thinkv aime2026/9 시작
+12-09 21:26 끝
+12-09 21:26 Qwen3-1.7B tack aime2026/9 시작
+12-09 21:50 Qwen3-4B fullkv aime2026/9 시작
+12-09 22:27 Qwen3-4B thinkv aime2026/9 시작
+12-09 22:46 Qwen3-4B tack aime2026/9 시작
+12-09 23:40 Qwen3-1.7B fullkv aime2024/67 시작
+12-09 23:47 Qwen3-1.7B thinkv aime2024/67 시작
+12-10 00:05 Qwen3-1.7B tack aime2024/67 시작
+12-10 00:10 Qwen3-4B fullkv aime2024/67 시작
+12-10 00:18 Qwen3-4B thinkv aime2024/67 시작
+12-10 00:22 Qwen3-4B tack aime2024/67 시작
+12-10 00:31 Qwen3-1.7B fullkv aime2026/13 시작
+12-10 01:03 Qwen3-1.7B thinkv aime2026/13 시작
+12-10 01:47 Qwen3-1.7B tack aime2026/13 시작
+12-10 01:48 Qwen3-4B fullkv aime2026/13 시작
+12-10 03:02 Qwen3-4B thinkv aime2026/13 시작
+12-10 03:07 Qwen3-4B tack aime2026/13 시작
+12-10 05:17 Qwen3-1.7B fullkv aime2024/74 시작
+12-10 05:28 Qwen3-1.7B thinkv aime2024/74 시작
+12-10 05:39 Qwen3-1.7B tack aime2024/74 시작
+12-10 06:09 Qwen3-4B fullkv aime2024/74 시작
+12-10 06:24 Qwen3-4B thinkv aime2024/74 시작
+12-10 06:34 Qwen3-4B tack aime2024/74 시작
+12-10 07:30 Qwen3-1.7B fullkv aime2026/14 시작
+12-10 08:08 Qwen3-1.7B thinkv aime2026/14 시작
+12-10 08:14 Qwen3-1.7B tack aime2026/14 시작
+12-10 08:51 Qwen3-4B fullkv aime2026/14 시작
+12-10 09:13 Qwen3-4B thinkv aime2026/14 시작
+12-10 10:34 Qwen3-4B tack aime2026/14 시작
+12-10 11:14 Qwen3-1.7B fullkv aime2024/78 시작
+slm-comparison/run_all.sh: line 16: 48957 Terminated: 15          SLM_MODEL=$model HF_HUB_OFFLINE=1 $PY slm-comparison/run.py --method $m --ids $i --max-new ${MAXNEW:-32768} >> "$out/log_${m}_${i/\//_}.txt" 2>&1
+--- 12-10 11:18 사용자 요청으로 전부 멈춤 ("그만 돌려 멈춰"). 끝난 실행 41/84. 돌던 4B TACK 2026/14 · 1.7B 무압축 2024/78 은 버림(로그는 *.stopped_1210.txt). 다시 시작: nohup caffeinate -is bash slm-comparison/run_all.sh >> slm-comparison/result/queue.log 2>&1 & (끝난 것은 건너뜀) + 전원 지킴이
+--- 12-10 20:15 사용자 요청으로 다시 시작 ("계속 돌려줘"), 상한 32,768, 한 번에 2개
+12-10 20:15 Qwen3-4B tack aime2026/14 시작
+12-10 20:16 Qwen3-1.7B fullkv aime2024/78 시작
+12-10 20:45 Qwen3-1.7B thinkv aime2024/78 시작
+12-10 21:29 Qwen3-1.7B tack aime2024/78 시작
+12-10 21:42 Qwen3-4B fullkv aime2024/78 시작
+12-10 22:10 Qwen3-4B thinkv aime2024/78 시작
+12-10 22:29 Qwen3-4B tack aime2024/78 시작
+12-10 23:16 Qwen3-1.7B fullkv aime2026/16 시작
+12-10 23:20 Qwen3-1.7B thinkv aime2026/16 시작
+12-10 23:27 Qwen3-1.7B tack aime2026/16 시작
+12-10 23:52 Qwen3-4B fullkv aime2026/16 시작
+12-10 23:59 Qwen3-4B thinkv aime2026/16 시작
+12-11 00:22 Qwen3-4B tack aime2026/16 시작
+12-11 00:26 Qwen3-1.7B fullkv aime2024/85 시작
+12-11 00:43 Qwen3-1.7B thinkv aime2024/85 시작
+12-11 00:52 Qwen3-1.7B tack aime2024/85 시작
+12-11 01:26 Qwen3-4B fullkv aime2024/85 시작
+12-11 01:48 Qwen3-4B thinkv aime2024/85 시작
+12-11 13:59 Qwen3-4B tack aime2024/85 시작
+12-11 14:59 Qwen3-1.7B fullkv aime2026/25 시작
+12-11 15:07 Qwen3-1.7B thinkv aime2026/25 시작
+12-11 15:40 Qwen3-1.7B tack aime2026/25 시작
+12-11 15:52 Qwen3-4B fullkv aime2026/25 시작
+12-11 16:09 Qwen3-4B thinkv aime2026/25 시작
+--- 12-11 16:27 사용자 요청으로 잠깐 멈춤 (PAUSE 파일, 프로세스는 메모리에 그대로). 잇기: rm new-eviction-method/sparsity-ref/run_test10/PAUSE
+--- 12-11 17:13 사용자 요청으로 이어서 돌림 ("계속 돌려줘")
+12-11 17:29 Qwen3-4B tack aime2026/25 시작
+--- 12-11 17:35 사용자 요청으로 문제 둘을 뺌(OOD 2026/28, ID 2024/89) → 12문제 72실행. 대기열만 다시 띄움, 돌던 두 실행은 그대로
+12-11 18:01 Qwen3-1.7B fullkv aime2024/86 시작
+12-11 18:26 Qwen3-1.7B thinkv aime2024/86 시작
+12-11 19:11 Qwen3-1.7B tack aime2024/86 시작
+12-11 19:12 Qwen3-4B fullkv aime2024/86 시작
+12-11 20:34 Qwen3-4B thinkv aime2024/86 시작
+12-11 21:16 Qwen3-4B tack aime2024/86 시작
+12-11 22:30 끝
+--- 12-11 22:31 72개 실행 끝. 전원 지킴이 끔.

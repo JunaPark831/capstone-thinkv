@@ -1,5 +1,5 @@
 #!/bin/bash
-# 5단계를 한 번에: 14문제(OOD = AIME 2026 7, ID = AIME 2024 7) × 6실행 = 84.
+# 5단계를 한 번에: 12문제(OOD = AIME 2026 6, ID = AIME 2024 6) × 6실행 = 72. (처음에는 14문제 84실행, 아래 IDS 주석 참고)
 # 6실행 = 두 모델 × (무압축, 논문 ThinKV, TACK) (2026-12-08 사용자: "3*2이게 맞네. 그래야 제대로 된 비교를 할 수 있겠다" … "그냥 6개 다 하자").
 #   문제 순서로, 한 문제의 여섯 실행을 이 순서로 띄운 뒤 다음 문제.
 # 한 번에 SLOTS 개(기본 2)를 돌린다. 끝난 것·도는 것은 건너뛰므로 다시 불러도 된다.
@@ -9,7 +9,9 @@
 cd "$(dirname "$0")/.." || exit 1
 PY=${PY:-.venv-kvpress/bin/python}
 # common.py 의 OOD 7 + ID 7. 2026-12-09 사용자: "ID한문제 OOD한문제 이렇게 번갈아 가면서 진행해줘" (OOD 2026/2 는 이미 시작돼 맨 앞)
-IDS=${IDS:-"aime2026/2 aime2024/60 aime2026/9 aime2024/67 aime2026/13 aime2024/74 aime2026/14 aime2024/78 aime2026/16 aime2024/85 aime2026/25 aime2024/86 aime2026/28 aime2024/89"}
+# 2026-12-11 17:35 사용자: "문제가 너무 많다. OOD한개랑 ID한문제씩 빼자" → 아직 시작 안 한 맨 뒤 둘(OOD aime2026/28, ID aime2024/89)을 뺌. 12문제 × 6 = 72.
+#   둘을 다시 넣으려면: IDS="aime2026/28 aime2024/89" bash slm-comparison/run_all.sh
+IDS=${IDS:-"aime2026/2 aime2024/60 aime2026/9 aime2024/67 aime2026/13 aime2024/74 aime2026/14 aime2024/78 aime2026/16 aime2024/85 aime2026/25 aime2024/86"}
 RUNS=${RUNS:-"Qwen/Qwen3-1.7B:fullkv Qwen/Qwen3-1.7B:thinkv Qwen/Qwen3-1.7B:tack Qwen/Qwen3-4B:fullkv Qwen/Qwen3-4B:thinkv Qwen/Qwen3-4B:tack"}
 running() { ls slm-comparison/result/*/.busy_* 2>/dev/null | wc -l | tr -d ' '; }
 for i in $IDS; do
