@@ -1,5 +1,5 @@
 """시험 결과 표 (12문제 × 6실행). ✓ 정답·풀이 타당(1점), △ 정답이지만 어거지(0.5점), ○ 정답·풀이 판정 전, ✗ 오답, 숫자만 있으면 도는 중(지금 토큰)."""
-import json, glob, os, re
+import json, glob, os, re, sys
 H = os.path.dirname(os.path.abspath(__file__))
 # 2026-12-11 사용자가 OOD 2026/28 · ID 2024/89 를 뺌 (시작 전이라 결과 없음). 12문제.
 IDS = "aime2026/2 aime2024/60 aime2026/9 aime2024/67 aime2026/13 aime2024/74 aime2026/14 aime2024/78 aime2026/16 aime2024/85 aime2026/25 aime2024/86".split()
@@ -28,3 +28,16 @@ for i in IDS:
     print(f"| {i[4:]} {'OOD' if '2026' in i else 'ID'} | " + " | ".join(cell.get((i, t, m), "·") for t, m in COLS) + " |")
 print("| **정답/끝남** | " + " | ".join(f"{n[c][1]}/{n[c][0]}" for c in COLS) + " |")
 print("| **점수** | " + " | ".join(f"{score[c]:g}" for c in COLS) + " |")
+
+if "--mem" in sys.argv:   # 모델 크기(가중치)와 견준 실제 메모리. python3 slm-comparison/table.py --mem
+    # 가중치 = 모델 폴더의 safetensors 파일 크기 합 (bf16, 임베딩 포함). 실행도 bf16 으로 올린다
+    W = {"qwen3-1.7b": 3441185608 + 622329984, "qwen3-4b": 3957900840 + 3987450520 + 99630640}
+    med = lambda v: sorted(v)[len(v) // 2] if len(v) % 2 else sum(sorted(v)[len(v) // 2 - 1:len(v) // 2 + 1]) / 2
+    print("\n| 실행 | 가중치 | 실제 KV 중앙값 | 실제 KV 최대 | 프로세스 최대 메모리 중앙값 | 프로세스 최대 메모리 최대 |\n|" + "---|" * 6)
+    for t, m in COLS:
+        R = [json.loads(l) for l in open(f"{H}/result/{t}/{m}.jsonl")]
+        kv = [r.get("kv_bytes_live") or r["kv_bytes_fullkv"] for r in R]
+        fp = [r["footprint_peak_bytes"] for r in R]   # macOS 가 센 그 프로세스의 최대 메모리 (가중치 + KV + 실행 환경)
+        w = W[t]
+        print(f"| {t[6:].upper()} {name[m]} | {w / 1e9:.2f}GB | {med(kv) / 1e9:.2f}GB ({100 * med(kv) / w:.0f}%) | {max(kv) / 1e9:.2f}GB ({100 * max(kv) / w:.0f}%)"
+              f" | {med(fp) / 1e9:.1f}GB ({med(fp) / w:.1f}배) | {max(fp) / 1e9:.1f}GB ({max(fp) / w:.1f}배) |")
