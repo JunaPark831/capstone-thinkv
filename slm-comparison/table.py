@@ -1,10 +1,13 @@
-"""시험 결과 표 (12문제 × 6실행). ✓ 정답·풀이 타당(1점), △ 정답이지만 어거지(0.5점), ○ 정답·풀이 판정 전, ✗ 오답, 숫자만 있으면 도는 중(지금 토큰)."""
+"""시험 결과 표 (12문제 × 6실행). ✓ 정답·풀이 타당(1점), △ 정답이지만 어거지(0.5점), ▽ 풀이는 타당한데 답을 못 내고 상한에서 끊김(0.5점), ○ 정답·풀이 판정 전, ✗ 오답, 숫자만 있으면 도는 중(지금 토큰)."""
 import json, glob, os, re, sys
 H = os.path.dirname(os.path.abspath(__file__))
 # 2026-12-11 사용자가 OOD 2026/28 · ID 2024/89 를 뺌 (시작 전이라 결과 없음). 12문제.
 IDS = "aime2026/2 aime2024/60 aime2026/9 aime2024/67 aime2026/13 aime2024/74 aime2026/14 aime2024/78 aime2026/16 aime2024/85 aime2026/25 aime2024/86".split()
 COLS = [(t, m) for t in ("qwen3-1.7b", "qwen3-4b") for m in ("fullkv", "thinkv", "tack")]
 V = json.load(open(f"{H}/audit/verdicts.json")) if os.path.exists(f"{H}/audit/verdicts.json") else {}
+# ▽ = 상한에서 끊겨 \\boxed{} 답은 없지만, 타당한 풀이로 정답을 '답'이라 적었고 그 뒤 다른 답으로 바꾸지 않은 실행. 값은 적은 답.
+#   사용자 2026-12-13: △(답은 맞고 풀이가 어거지)와 똑같이 0.5점. 정답 수(표준 채점)에는 넣지 않는다.
+REACHED = json.load(open(f"{H}/audit/reached.json")) if os.path.exists(f"{H}/audit/reached.json") else {}
 cell, score, n = {}, {c: 0 for c in COLS}, {c: [0, 0] for c in COLS}
 for t, m in COLS:
     for l in open(f"{H}/result/{t}/{m}.jsonl") if os.path.exists(f"{H}/result/{t}/{m}.jsonl") else ():
@@ -18,6 +21,8 @@ for t, m in COLS:
         capped = r["truncated"] or r["gen_len"] > 32768
         cell[(r["id"], t, m)] = f"{mark} {b[-1] if b and not (capped and not ok) else ''} {'상한' if capped else '%.1fk' % (r['gen_len'] / 1000)}".replace("  ", " ")
         n[(t, m)][0] += 1; n[(t, m)][1] += ok; score[(t, m)] += (v or 1) if ok else 0
+        if not ok and f"{t}|{m}|{r['id']}" in REACHED:
+            cell[(r["id"], t, m)] = f"▽ {REACHED[t + '|' + m + '|' + r['id']]} {'상한' if capped else '%.1fk' % (r['gen_len'] / 1000)}"; score[(t, m)] += 0.5
     for f in glob.glob(f"{H}/result/{t}/.busy_{m}_*"):
         i = os.path.basename(f)[len(f".busy_{m}_"):].replace("_", "/")
         p = re.findall(r"\[진행\] (\d+)토큰", open(f"{H}/result/{t}/log_{m}_{i.replace('/', '_')}.txt").read())
