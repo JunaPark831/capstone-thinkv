@@ -1016,7 +1016,7 @@ s1K 9문제의 무압축 희소도(`phi/`, `phi_win512/`)에 각 설정의 판�
 서버 접속(Mac 터미널):
 
 ```
-ssh -p 39322 root@117.18.102.39
+ssh -p <포트> root@<서버 주소>
 ```
 
 진행 확인(서버에서, 한 줄씩):
@@ -1062,7 +1062,7 @@ wc -l new-eviction-method/sparsity-ref/run/*.jsonl
 결과 받기(Mac 터미널, 저장소 폴더 `~/dev/thinkv-kvpress` 에서):
 
 ```
-scp -P 39322 -r root@117.18.102.39:/workspace/new-eviction-method/sparsity-ref/run new-eviction-method/sparsity-ref/
+scp -P <포트> -r root@<서버 주소>:/workspace/new-eviction-method/sparsity-ref/run new-eviction-method/sparsity-ref/
 ```
 
 ### 7.5 끝난 뒤 한 일 (12-05 10시)
@@ -1367,7 +1367,7 @@ scp -P 39322 -r root@117.18.102.39:/workspace/new-eviction-method/sparsity-ref/r
 서버 실행(12-05 12:17 KST 에 사용자가 시작해 프로세스 4개가 뜬 것을 확인함. 결과는 아직 없음). 사용자 지시로 실험 2 와 같은 10문제(61·73번 포함), 프로세스 4개. Mac 에서 파일을 올린 뒤 서버 `/workspace` 에서:
 
 ```
-scp -P 39322 new-eviction-method/sparsity-ref/run_calib.py root@117.18.102.39:/workspace/new-eviction-method/sparsity-ref/
+scp -P <포트> new-eviction-method/sparsity-ref/run_calib.py root@<서버 주소>:/workspace/new-eviction-method/sparsity-ref/
 ```
 
 ```
@@ -1552,8 +1552,8 @@ k=0; for IDS in aime2024/64,aime2024/75 aime2024/68,aime2024/69,aime2024/73 aime
 - 서버 쪽 순서(사용자가 한 줄씩 실행). 맥북에서 파일을 올리고:
 
 ```
-scp -P 39322 -r gpu4bit ondevice kernels root@117.18.102.39:/workspace/
-scp -P 39322 new-eviction-method/sparsity-ref/run_calib.py new-eviction-method/sparsity-ref/real_buffer.py root@117.18.102.39:/workspace/new-eviction-method/sparsity-ref/
+scp -P <포트> -r gpu4bit ondevice kernels root@<서버 주소>:/workspace/
+scp -P <포트> new-eviction-method/sparsity-ref/run_calib.py new-eviction-method/sparsity-ref/real_buffer.py root@<서버 주소>:/workspace/new-eviction-method/sparsity-ref/
 ```
 
   서버 `/workspace` 에서 확인 두 줄(Triton 이 있는지, 실제 저장 층 + Triton 커널이 풀어서 계산한 값과 같은지. 모델 없음) 뒤에 실행:
@@ -1914,7 +1914,7 @@ k=0; for IDS in aime2024/66 aime2024/73 aime2024/75 aime2024/76; do nohup python
 | 빌린 곳 | vast.ai |
 | GPU | NVIDIA A100 80GB (PCIe) 한 장, 81,920MiB |
 | 조수의 권고 | A100 80GB 한 장(H100 80GB 도 됨), 디스크 60GB 이상 |
-| 접속 | `ssh -p 39322 root@117.18.102.39` (사용자는 뒤에 `-L 8080:localhost:8080` 을 붙여 쓴다). 서버를 지우면 이 주소는 쓸 수 없다. 지운 뒤에는 이 문서의 주소와 포트를 자리 표시 글자로 바꾼다(11.1절 8번) |
+| 접속 | `ssh -p <포트> root@<서버 주소>` (사용자는 뒤에 `-L 8080:localhost:8080` 을 붙여 쓴다). 주소와 포트는 2026-12-21 에 자리 표시 글자로 바꿨다(11.1절 8번. 저장소가 공개라서) |
 | 코드 | `/workspace` |
 | 모델 | `/workspace/model` (Mac 에서 올린 파일) |
 | 실행 방식 | tmux 안에서 nohup. 접속이 끊겨도 계속 돈다 |
@@ -1924,13 +1924,13 @@ k=0; for IDS in aime2024/66 aime2024/73 aime2024/75 aime2024/76; do nohup python
 올린 방법(Mac 에서, 실험 1):
 
 ```
-tar czf - --exclude=thinkv/result --exclude=__pycache__ thinkv new-eviction-method/sparsity-ref/run_calib.py new-eviction-method/sparsity-ref/run_calib.sh new-eviction-method/sparsity-ref/run | ssh -p 39322 root@117.18.102.39 "mkdir -p /workspace && tar xzf - -C /workspace"
+tar czf - --exclude=thinkv/result --exclude=__pycache__ thinkv new-eviction-method/sparsity-ref/run_calib.py new-eviction-method/sparsity-ref/run_calib.sh new-eviction-method/sparsity-ref/run | ssh -p <포트> root@<서버 주소> "mkdir -p /workspace && tar xzf - -C /workspace"
 ```
 
 주의: 이 명령은 Mac 의 `run/` 도 같이 올린다. 실험 2 의 결과를 받기 전에 다시 치면 서버의 `run/thinkv_24.jsonl` 이 Mac 의 옛 파일로 덮인다. 스크립트만 다시 올릴 때는 실험 2 때 쓴 명령을 쓴다(Mac 에서):
 
 ```
-scp -P 39322 new-eviction-method/sparsity-ref/run_calib.py new-eviction-method/sparsity-ref/run_calib2.sh root@117.18.102.39:/workspace/new-eviction-method/sparsity-ref/
+scp -P <포트> new-eviction-method/sparsity-ref/run_calib.py new-eviction-method/sparsity-ref/run_calib2.sh root@<서버 주소>:/workspace/new-eviction-method/sparsity-ref/
 ```
 
 환경 준비(서버에서, 새 서버일 때만): `bash /workspace/thinkv/setup_gpu.sh`

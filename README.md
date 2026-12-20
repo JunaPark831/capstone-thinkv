@@ -2,7 +2,24 @@
 
 **ThinKV**([arXiv 2510.01290](https://arxiv.org/abs/2510.01290), ICLR 2026)를 재현하고, 그 KV 캐시 압축을 **Arduino VENTUNO Q 보드**(Qualcomm IQ-8275, RAM 16GB)에 올리는 캡스톤디자인 프로젝트.
 
-마지막 갱신: 2026-11-20
+마지막 갱신: 2026-12-21
+
+**전체 정리는 [`docs/reports/project_summary.md`](docs/reports/project_summary.md)** (pdf 같이)에 있다. 영역별로 무엇을 했고 무엇이 나왔고 어디까지 말할 수 있는지를 한곳에 모았다.
+이 README 의 "진행 현황"과 "단계별 결과"는 2026-11-20 까지의 재현 단계(0 ~ 6)이고, 그 뒤의 일은 바로 아래 표에 있다.
+
+## 2026-11-20 이후에 한 일
+
+| 영역 | 결과 한 줄 | 자세한 곳 |
+|---|---|---|
+| 왜 논문만큼 안 나왔나 | 가장 큰 원인은 유형 분류기. 정답을 깎은 것은 양자화가 아니라 작은 예산의 퇴출 | `docs/reports/thinkv_gap_analysis.md` |
+| 금융 응용 (합병 심의 + 문서 검색, 망분리) | 검색·문제·채점은 완성. 8B·1.7B 모두 문제를 풀지 못해 압축의 영향은 알 수 없음 | `finance/docs/finance_rag_design.md` |
+| 유형 구분의 새 방법 다섯 가지 | 채택할 근거가 나오지 않음 | `new-kvpress/README.md` |
+| 희소도 캘리브레이션 다시 하기 | 새 캘리브레이션이 기존보다 낫다는 근거 없음 | `docs/reports/sparsity_calibration_redo.md` |
+| 실제 2·4비트 저장 (GPU Triton, Mac C++) | KV 가 같은 길이 무압축의 3 ~ 23%. 2026-12-03 부터 모든 새 실험은 실제 저장 | `gpu4bit/`, `ondevice/` |
+| 새 퇴출 방식 TACK 과 새 10문제 시험 (8B) | 무압축 2, 8층 투표 3, 2층 판정 6, TACK 4 (10문제, 시드 1개) | `new-eviction-method/sparsity-ref/` |
+| 메모리 한계 확인 (Mac) | 디코딩 시간은 가중치 읽기가 정함. KV 압축의 이득은 속도가 아니라 메모리 용량 | `docs/reports/memory_bound_check.md` |
+| 작은 모델 비교 (Qwen3 1.7B·4B × 무압축·ThinKV·TACK × 12문제) | 메모리는 크게 줄었지만 정확도는 무압축이 크게 앞섬. 퇴출은 예산이 아니라 전환 규칙이 좌우 | `slm-comparison/README.md` |
+| 보드 | 조각 33개 변환·양자화·복사까지. 33개를 한 번에 올리면 멈춤. 속도·메모리 측정값 없음 | `docs/meetings/mentor_meeting_2026-11-25.pdf` |
 
 ## ThinKV가 하는 일
 
@@ -34,7 +51,7 @@ flowchart TD
     S2 --> S3["3. TBQ + TBE 구현과 평가<br/>구현 완료, 평가는 10문제만"]
     S3 --> S4["4. CT 커널 벤치마크 (GPU)<br/>1차 측정 완료"]
     S4 --> S5["5. 온디바이스 구현 (Mac 검증)<br/>완료"]
-    S5 --> S6["6. 보드 실행과 측정<br/>예정 (보드 담당 팀원)"]
+    S5 --> S6["6. 보드 실행과 측정<br/>조각 복사까지, 측정값 없음"]
 
     classDef done fill:#d4edda,stroke:#2e7d32,color:#111
     classDef partial fill:#fff3cd,stroke:#b58900,color:#111
@@ -49,10 +66,10 @@ flowchart TD
 | 0. 환경과 기준선 | kvpress 위에서 무압축(FullKV)과 Knorm 실행 | 측정 경로 확인 | `eval/`, `results/`, `docs/guides/stage0.html` |
 | 1. 희소도 3봉 확인 | 논문은 희소도 분포에 봉우리 3개가 나온다고 한다. 미리 정한 기준으로 확인 | **나오지 않았다.** 아래 참조 | `docs/criteria/`, `calib/` |
 | 2. 사고 유형 분류기 | 논문 방식의 임계값을 얻지 못해 대체 임계값으로 분류기를 만듦 | 측정 층 24, 최근 256칸 창의 희소도 사용 | `docs/guides/e4_implementation_guide.md` |
-| 3. TBQ + TBE | 양자화(값을 양자화한 뒤 16비트로 되돌려 저장)와 퇴출을 kvpress 위에 구현 | 10문제 평가, 아래 참조 | `thinkv/`, `docs/design/e4_tbe_tbq_design.md` |
+| 3. TBQ + TBE | 양자화(값을 양자화한 뒤 16비트로 되돌려 저장. 2026-12-03 부터의 새 실험은 실제 2·4비트 저장)와 퇴출을 kvpress 위에 구현 | 10문제 평가, 아래 참조 | `thinkv/`, `docs/design/e4_tbe_tbq_design.md` |
 | 4. CT 커널 | vLLM의 Triton 어텐션 커널을 가져와 빈칸 재사용을 붙이고 RTX 4090에서 측정 | 아래 참조 | `kernels/`, `docs/design/e10_ct_kernel_design.md` |
 | 5. 온디바이스 구현 | 진짜 2·4비트 저장, C++ 어텐션, 모델을 NPU 조각으로 자르기 | Mac에서 테스트 19개 통과 | `ondevice/`, `docs/design/ondevice_npu_cpu_design.md` |
-| 6. 보드 실행 | NPU 컴파일, 보드에서 속도와 메모리 측정 | 아직 없음 | `ondevice/README.md` |
+| 6. 보드 실행 | NPU 컴파일, 보드에서 속도와 메모리 측정 | 조각 변환·양자화·복사까지(2026-11-25). 측정값은 아직 없음 | `ondevice/README.md`, `docs/meetings/mentor_meeting_2026-11-25.pdf` |
 
 ## 단계별 결과
 
@@ -145,7 +162,8 @@ Mac 실측(R1-Distill-Llama-8B, bf16). 보드 측정값이 아니다.
 
 - 보드에서 NPU 조각 컴파일과 실행, 속도·메모리 측정 (보드 담당 팀원, 안내는 `ondevice/README.md`).
 - NPU 호출 왕복 시간이 토큰당 33번을 감당하는지 확인. 감당하지 못하면 가중치 계산도 CPU로 옮기는 방안을 검토한다.
-- 백로그: 퇴출 때 다시 묶어 재양자화하기, 1B급 모델 + 무압축 KV 대 8B + ThinKV 비교, 가중치·활성값·KV 정밀도별 속도 측정.
+- 백로그: 퇴출 때 다시 묶어 재양자화하기, 가중치·활성값·KV 정밀도별 속도 측정. (작은 모델 + 무압축 대 큰 모델 + 압축 비교는 Mac 에서 Qwen3 1.7B·4B 로 했다: `slm-comparison/`)
+- 영역별로 하지 않은 것과 결정 대기 항목은 `docs/reports/project_summary.md` 12절.
 
 ## 폴더 구조
 
@@ -155,10 +173,16 @@ calib/         희소도 수집, 봉우리 분석, 분류 임계값 산출물
 thinkv/        TBQ(quant.py), TBE(press.py), K-means, 평가 스크립트와 결과
 kernels/       블록 장부(block_table.py), vLLM Triton 커널 이식, 벤치마크
 ondevice/      보드용 구현: 압축 저장, C++ 어텐션, NPU 조각, 테스트
+gpu4bit/       GPU 에서 2·4비트로 저장한 채 읽는 Triton 어텐션 커널
+calib-v2/      논문 절차 캘리브레이션 다시 돌린 산출물
+new-kvpress/   사고 유형 구분의 새 방법 다섯 가지
+new-eviction-method/  새 퇴출 방식 실험 (sparsity-ref/: 캘리브레이션 다시 하기, TACK, 새 10문제 시험)
+slm-comparison/       Qwen3 1.7B·4B 비교 (무압축, 논문 ThinKV, TACK)
+finance/       금융 응용: 문서 검색(RAG), 문제, 채점, GPU 시험 실행
 tests/kernels/ 커널 테스트
 results/       0단계 결과, CT 커널 벤치마크 결과
 docs/          문서: design/ 설계, criteria/ 실험 사전 기준, guides/ 안내서,
-               reports/ 재현 보고서, meetings/ 미팅 자료
+               reports/ 보고서(project_summary.md 가 전체 정리), meetings/ 미팅 자료
 ```
 
 ## 실행

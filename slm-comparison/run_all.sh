@@ -13,11 +13,15 @@ PY=${PY:-.venv-kvpress/bin/python}
 #   둘을 다시 넣으려면: IDS="aime2026/28 aime2024/89" bash slm-comparison/run_all.sh
 IDS=${IDS:-"aime2026/2 aime2024/60 aime2026/9 aime2024/67 aime2026/13 aime2024/74 aime2026/14 aime2024/78 aime2026/16 aime2024/85 aime2026/25 aime2024/86"}
 RUNS=${RUNS:-"Qwen/Qwen3-1.7B:fullkv Qwen/Qwen3-1.7B:thinkv Qwen/Qwen3-1.7B:tack Qwen/Qwen3-4B:fullkv Qwen/Qwen3-4B:thinkv Qwen/Qwen3-4B:tack"}
-running() { ls slm-comparison/result/*/.busy_* 2>/dev/null | wc -l | tr -d ' '; }
+# 설정을 바꿔 다시 풀 때는 ROOT·BUDGET·RUNS 를 준다. 2026-12-13 ~ 14 에 4B 압축 두 방식을 예산 16,384 로 다시 풀었다(전환 규칙은 그대로):
+#   ROOT=slm-comparison/result_b16384 BUDGET=16384 RUNS="Qwen/Qwen3-4B:thinkv Qwen/Qwen3-4B:tack" bash slm-comparison/run_all.sh
+# BUDGET=0 은 퇴출 없음(실제 2·4비트 저장만). 2026-12-13 에 3분 돌리다 멈췄고 결과는 없다 (사용자: "퇴출을 끄지말고 완화").
+ROOT=${ROOT:-slm-comparison/result}      # 결과 폴더. 설정을 바꿔 다시 풀 때는 다른 폴더로 (예산 3,000 결과를 덮어쓰지 않게)
+running() { ls $ROOT/*/.busy_* 2>/dev/null | wc -l | tr -d ' '; }
 for i in $IDS; do
   for r in $RUNS; do
     model=${r%%:*}; m=${r##*:}
-    out=slm-comparison/result/$(echo "${model##*/}" | tr A-Z a-z); mkdir -p "$out"
+    out=$ROOT/$(echo "${model##*/}" | tr A-Z a-z); mkdir -p "$out"
     lock="$out/.busy_${m}_${i/\//_}"
     grep -qs "\"id\": \"$i\"" "$out/$m.jsonl" && continue
     [ -e "$lock" ] && continue
@@ -25,7 +29,7 @@ for i in $IDS; do
     echo "$(date '+%m-%d %H:%M') ${model##*/} $m $i 시작"
     touch "$lock"
     # 상한: 2026-12-09 20:00 사용자 "상한 3만대로 줄여" → 32,768 (그 전 실행은 65,536. 그 결과는 32,768 토큰에서 잘라 다시 채점한다)
-    ( SLM_MODEL=$model HF_HUB_OFFLINE=1 $PY slm-comparison/run.py --method $m --ids $i --max-new ${MAXNEW:-32768} >> "$out/log_${m}_${i/\//_}.txt" 2>&1; rm -f "$lock" ) &
+    ( SLM_MODEL=$model HF_HUB_OFFLINE=1 $PY slm-comparison/run.py --method $m --ids $i --max-new ${MAXNEW:-32768} --budget ${BUDGET:-3000} --out "$out" >> "$out/log_${m}_${i/\//_}.txt" 2>&1; rm -f "$lock" ) &
     sleep 60          # 모델을 올리는 동안 겹쳐 시작하지 않는다
   done
 done

@@ -1,0 +1,19 @@
+--- 12-13 15:56 4B 압축 두 방식 다시 풀기: 예산 16384, 전환 규칙 그대로, 상한 32,768. 사용자: 계산값 28,800 은 "예산 너무 많은데" → "2의 배수로 하자.....만대로 하자" → 16,384. ThinKV 6개(예산 3,000 에서 예산에 닿지 않았던 실행)는 그 결과를 그대로 씀
+12-13 15:56 Qwen3-4B tack aime2026/2 시작
+12-13 15:57 Qwen3-4B tack aime2024/60 시작
+12-13 16:54 Qwen3-4B tack aime2026/9 시작
+12-13 17:21 Qwen3-4B tack aime2024/67 시작
+12-13 18:01 Qwen3-4B thinkv aime2026/13 시작
+12-13 18:20 Qwen3-4B tack aime2026/13 시작
+12-13 19:09 Qwen3-4B thinkv aime2024/74 시작
+12-13 19:45 Qwen3-4B tack aime2024/74 시작
+12-13 20:15 Qwen3-4B tack aime2026/14 시작
+12-13 21:12 Qwen3-4B thinkv aime2024/78 시작
+12-13 21:44 Qwen3-4B tack aime2024/78 시작
+12-13 22:19 Qwen3-4B tack aime2026/16 시작
+12-13 22:42 Qwen3-4B thinkv aime2024/85 시작
+12-13 23:13 Qwen3-4B tack aime2024/85 시작
+12-13 23:49 Qwen3-4B thinkv aime2026/25 시작
+12-14 00:37 Qwen3-4B tack aime2026/25 시작
+12-14 00:56 Qwen3-4B thinkv aime2024/86 시작
+--- 12-14 12:10 사용자 요청으로 멈춤("그만 돌려"). 끝난 것 15/18. 안 끝난 것: tack aime2026/25(21.5k 토큰에서 끊음), thinkv aime2024/86(18.4k 에서 끊음), tack aime2024/86(시작 전). 잇기: ROOT=slm-comparison/result_b16384 BUDGET=16384 RUNS="Qwen/Qwen3-4B:thinkv Qwen/Qwen3-4B:tack" nohup caffeinate -is bash slm-comparison/run_all.sh >> slm-comparison/result_b16384/queue.log 2>&1 &

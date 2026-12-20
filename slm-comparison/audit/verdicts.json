@@ -23,5 +23,8 @@
  "qwen3-1.7b|fullkv|aime2024/86": 1,
  "qwen3-4b|tack|aime2026/25": 0,
  "qwen3-4b|fullkv|aime2024/86": 1,
- "qwen3-4b|tack|aime2024/86": 1
+ "qwen3-4b|tack|aime2024/86": 1,
+ "result_b16384:qwen3-4b|tack|aime2024/60": 1,
+ "result_b16384:qwen3-4b|tack|aime2024/67": 1,
+ "result_b16384:qwen3-4b|tack|aime2026/16": 1
 }

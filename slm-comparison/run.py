@@ -144,7 +144,7 @@ def main():
     ap.add_argument("--method", required=True, choices=("fullkv", "thinkv", "tack"))
     ap.add_argument("--ids", default=",".join(EVAL_IDS))      # aime2026/2,aime2024/60 꼴
     ap.add_argument("--max-new", type=int, default=65536)
-    ap.add_argument("--budget", type=int, default=3000)
+    ap.add_argument("--budget", type=int, default=3000)     # 0 = 퇴출 없음: 전환 규칙·예산 규칙을 둘 다 끄고 실제 2·4비트 저장만 (엔진의 budget=None)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", default=str(RESULT_DIR))
     a = ap.parse_args()
@@ -160,7 +160,7 @@ def main():
         print("할 것 없음"); return
     tok, model = load(dev)
     for item in items:
-        r = solve(item, a.method, cfg, tok, model, dev, a.max_new, a.budget, a.seed)
+        r = solve(item, a.method, cfg, tok, model, dev, a.max_new, a.budget or None, a.seed)
         with open(out, "a") as fh:
             fh.write(json.dumps(r, ensure_ascii=False) + "\n")
         print(f"{a.method} {item['unique_id']} ok={r['correct']} gen={r['gen_len']} cache={r.get('cache_len')} {r['seconds']:.0f}s", flush=True)
@@ -216,6 +216,13 @@ def check(dev="cpu", n=400):
             extra = f"층 묶음 {len(r['band_layers'])}개, 끝 캐시 {min(r['cache_len_bands'].values())} ~ {max(r['cache_len_bands'].values())}"
         print(f"check ok: 작은 무작위 Qwen3 ({dev}) {method} {n}토큰, 예산 {budget}, 끝 캐시 {r['cache_len']}, "
               f"실제 KV 가 무압축의 {r['kv_bytes_live'] / r['kv_bytes_fullkv_same_len']:.0%}, 토큰당 {r['tpot_ms']['mean']:.0f}ms | {extra}")
+    for method in ("thinkv", "tack"):                        # --budget 0: 퇴출이 한 번도 없고(캐시 = 프롬프트 + 생성), 저장은 여전히 실제 2·4비트
+        p = make(method, cfg, n, None, 0)
+        r = run_e4.baseline(item, tok, model, dev, n, 0, press=p, press_name=method)
+        r.update(**rc.log_summary(p))
+        r.update(p.stats())
+        assert r["n_evictions"] == 0 and r["cache_len"] >= plen + n - 2 and r["kv_bytes_live"] < 0.5 * r["kv_bytes_fullkv_same_len"], (method, r["cache_len"], plen + n)
+        print(f"check ok: {method} 퇴출 없음, 끝 캐시 {r['cache_len']} (프롬프트 {plen} + {n}), 실제 KV 가 무압축의 {r['kv_bytes_live'] / r['kv_bytes_fullkv_same_len']:.0%}, 평균 비트 {r['avg_bits']:.2f}")
 
 
 if __name__ == "__main__":
